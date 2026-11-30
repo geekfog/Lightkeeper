@@ -26,8 +26,7 @@ public sealed partial class AzureDevOpsServiceHookTrigger(
     {
         var receivedUtc = timeProvider.GetUtcNow();
         var started = timeProvider.GetTimestamp();
-        var correlationId = CorrelationId.Resolve(request.Headers[CorrelationId.HeaderName], context.InvocationId);
-        request.HttpContext.Response.Headers[CorrelationId.HeaderName] = correlationId;
+        var correlationId = CorrelationId.Apply(request, context.InvocationId);
 
         using var scope = logger.BeginScope(new Dictionary<string, object> { [CorrelationId.LogScopeKey] = correlationId });
 
@@ -39,7 +38,7 @@ public sealed partial class AzureDevOpsServiceHookTrigger(
         await WriteLogAsync(
             NotificationLogEntry.Create(result, correlationId, payload, receivedUtc, statusCode, timeProvider.GetElapsedTime(started)), cancellationToken);
 
-        return new ObjectResult(new ServiceHookResponse(result.Outcome.ToString(), result.Detail, correlationId)) { StatusCode = statusCode };
+        return new ObjectResult(new FunctionResponse(result.Outcome.ToString(), result.Detail, correlationId)) { StatusCode = statusCode };
     }
 
     internal static int ToStatusCode(NotificationOutcome outcome) => outcome switch
@@ -67,5 +66,3 @@ public sealed partial class AzureDevOpsServiceHookTrigger(
     [LoggerMessage(Level = LogLevel.Warning, Message = "Could not write to the {Table} table: {Reason}")]
     private static partial void LogWriteFailed(ILogger logger, string table, string reason);
 }
-
-public sealed record ServiceHookResponse(string Outcome, string Detail, string CorrelationId);

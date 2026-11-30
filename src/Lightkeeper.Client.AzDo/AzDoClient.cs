@@ -18,6 +18,9 @@ public sealed partial class AzDoClient(HttpClient httpClient, IOptions<AzDoOptio
     /// <summary>Paging stops here, so a very long listing cannot hold up a notification.</summary>
     internal const int MaxPullRequests = 1000;
 
+    /// <summary>Paging stops here, so one report cannot run past the time an HTTP caller waits for an answer.</summary>
+    internal const int MaxCompletedPullRequests = 10000;
+
     /// <summary>Approved with suggestions is 5 and Approved is 10; waiting for author is -5 and rejected is -10.</summary>
     internal const int MinimumApprovingVote = 5;
 
@@ -33,19 +36,34 @@ public sealed partial class AzDoClient(HttpClient httpClient, IOptions<AzDoOptio
 
     public async Task<AzDoResult<IReadOnlyList<AzDoPullRequest>>> GetActivePullRequestsAsync(string organization, string project, CancellationToken cancellationToken)
     {
-        var request = $"pull request listing for {organization}/{project}";
-        List<AzDoPullRequest> pullRequests = [];
-        for (var skip = 0; skip < MaxPullRequests; skip += PageSize)
-        {
-            var page = await GetJsonAsync<ListResponse<GitPullRequest>>(AzDoUrls.ActivePullRequests(organization, project, skip, PageSize), request, cancellationToken);
-            if (!page.Succeeded) return new(page.Status, StatusCode: page.StatusCode);
+        var pages = await GetPagesAsync<GitPullRequest>(
+            skip => AzDoUrls.ActivePullRequests(organization, project, skip, PageSize), MaxPullRequests, $"pull request listing for {organization}/{project}", cancellationToken);
+        if (!pages.Succeeded) return new(pages.Status, StatusCode: pages.StatusCode);
 
-            var values = page.Value?.Value ?? [];
-            pullRequests.AddRange(values.Select(pr => Map(organization, project, pr)));
-            if (values.Count < PageSize) break;
-        }
+        return new(AzDoResultStatus.Succeeded,
+            [.. pages.Value!.Items.Select(pr => Map(organization, project, pr)).OrderBy(pr => pr.Created ?? DateTimeOffset.MaxValue).ThenBy(pr => pr.Id)]);
+    }
 
-        return new(AzDoResultStatus.Succeeded, [.. pullRequests.OrderBy(pr => pr.Created ?? DateTimeOffset.MaxValue).ThenBy(pr => pr.Id)]);
+    public async Task<AzDoResult<AzDoCompletedPullRequests>> GetCompletedPullRequestsAsync(
+        string organization, string project, DateTimeOffset closedFrom, DateTimeOffset closedTo, CancellationToken cancellationToken)
+    {
+        var pages = await GetPagesAsync<GitPullRequest>(
+            skip => AzDoUrls.CompletedPullRequests(organization, project, closedFrom, closedTo, skip, PageSize),
+            MaxCompletedPullRequests,
+            $"completed pull request listing for {organization}/{project}",
+            cancellationToken);
+        if (!pages.Succeeded) return new(pages.Status, StatusCode: pages.StatusCode);
+
+        // Azure DevOps does not document whether its time bounds are inclusive, so the period is applied here too: from inclusive, to exclusive.
+        AzDoCompletedPullRequest[] pullRequests =
+        [
+            .. pages.Value!.Items
+                .Where(pr => pr.ClosedDate is not { } closed || (closed >= closedFrom && closed < closedTo))
+                .Select(pr => MapCompleted(organization, project, pr))
+                .OrderBy(pr => pr.Closed ?? DateTimeOffset.MaxValue)
+                .ThenBy(pr => pr.Id),
+        ];
+        return new(AzDoResultStatus.Succeeded, new AzDoCompletedPullRequests(pullRequests, pages.Value.Truncated));
     }
 
     public async Task<AzDoResult<AzDoCommentCount>> GetCommentCountAsync(string organization, string project, AzDoPullRequest pullRequest, CancellationToken cancellationToken)
@@ -62,6 +80,23 @@ public sealed partial class AzDoClient(HttpClient httpClient, IOptions<AzDoOptio
             .Where(t => t.IsDeleted != true && (t.Comments ?? []).Any(c => c.IsDeleted != true && !SystemCommentType.Equals(c.CommentType, StringComparison.OrdinalIgnoreCase)))
             .ToList();
         return new(AzDoResultStatus.Succeeded, new AzDoCommentCount(discussions.Count(t => t.Status is { } status && ResolvedThreadStatuses.Contains(status)), discussions.Count));
+    }
+
+    /// <summary>Follows full pages of a Git REST API listing until a short page, or until <paramref name="max"/> items, which marks the result truncated.</summary>
+    private async Task<AzDoResult<Pages<T>>> GetPagesAsync<T>(Func<int, Uri> page, int max, string request, CancellationToken cancellationToken)
+    {
+        List<T> items = [];
+        for (var skip = 0; skip < max; skip += PageSize)
+        {
+            var response = await GetJsonAsync<ListResponse<T>>(page(skip), request, cancellationToken);
+            if (!response.Succeeded) return new(response.Status, StatusCode: response.StatusCode);
+
+            var values = response.Value?.Value ?? [];
+            items.AddRange(values);
+            if (values.Count < PageSize) return new(AzDoResultStatus.Succeeded, new Pages<T>(items, Truncated: false));
+        }
+
+        return new(AzDoResultStatus.Succeeded, new Pages<T>(items, Truncated: true));
     }
 
     /// <summary>One authenticated GET. Failures are logged and returned as a status rather than thrown.</summary>
@@ -125,14 +160,41 @@ public sealed partial class AzDoClient(HttpClient httpClient, IOptions<AzDoOptio
             ConflictsMergeStatus.Equals(pr.MergeStatus, StringComparison.OrdinalIgnoreCase));
     }
 
-    /// <summary>A member's approval of a group shows on the member, whose <c>votedFor</c> names the group.</summary>
+    private static AzDoCompletedPullRequest MapCompleted(string organization, string project, GitPullRequest pr)
+    {
+        var repository = pr.Repository?.Name ?? string.Empty;
+        var reviewers = pr.Reviewers ?? [];
+        return new AzDoCompletedPullRequest(
+            pr.PullRequestId,
+            pr.Title ?? string.Empty,
+            repository,
+            pr.SourceRefName is { } source ? AzDoRefs.BranchName(source) : null,
+            pr.TargetRefName is { } target ? AzDoRefs.BranchName(target) : null,
+            Identity(pr.CreatedBy),
+            pr.CreationDate,
+            pr.ClosedDate,
+            AzDoUrls.PullRequestPage(organization, project, repository, pr.PullRequestId).AbsoluteUri,
+            [.. reviewers.Select(r => new AzDoReviewerVote(
+                Identity(r), r.Vote ?? 0, IsApproving(r) || ApprovedBy(r, reviewers).Any(), r.IsRequired == true, r.IsContainer == true, r.HasDeclined == true))]);
+    }
+
     private static AzDoReviewer Reviewer(GitReviewer reviewer, IReadOnlyList<GitReviewer> all)
     {
-        string[] approvedBy = reviewer.IsContainer == true
-            ? [.. all.Where(m => m.Vote >= MinimumApprovingVote && (m.VotedFor ?? []).Any(g => g.Id == reviewer.Id) && !string.IsNullOrWhiteSpace(m.DisplayName)).Select(m => m.DisplayName!)]
-            : [];
-        return new AzDoReviewer(reviewer.DisplayName!, reviewer.IsContainer == true, reviewer.Vote >= MinimumApprovingVote || approvedBy.Length > 0, approvedBy);
+        string[] approvedBy = [.. ApprovedBy(reviewer, all).Select(m => m.DisplayName).OfType<string>().Where(name => !string.IsNullOrWhiteSpace(name))];
+        return new AzDoReviewer(reviewer.DisplayName!, reviewer.IsContainer == true, IsApproving(reviewer) || approvedBy.Length > 0, approvedBy);
     }
+
+    private static bool IsApproving(GitReviewer reviewer) => reviewer.Vote >= MinimumApprovingVote;
+
+    /// <summary>For a group, the members who approved on its behalf: a member's approval of a group shows on the member, whose <c>votedFor</c> names the group.</summary>
+    private static IEnumerable<GitReviewer> ApprovedBy(GitReviewer reviewer, IReadOnlyList<GitReviewer> all) =>
+        reviewer.IsContainer == true ? all.Where(m => IsApproving(m) && (m.VotedFor ?? []).Any(g => g.Id == reviewer.Id)) : [];
+
+    private static AzDoIdentity? Identity(IdentityRef? identity) => identity is null ? null : new(identity.Id, identity.DisplayName, identity.UniqueName);
+
+    private static AzDoIdentity Identity(GitReviewer reviewer) => new(reviewer.Id, reviewer.DisplayName, reviewer.UniqueName);
+
+    private sealed record Pages<T>(IReadOnlyList<T> Items, bool Truncated);
 
     /// <summary>Git REST API list responses; only fields Lightkeeper uses are mapped.</summary>
     private sealed record ListResponse<T>(IReadOnlyList<T>? Value);
@@ -147,11 +209,13 @@ public sealed partial class AzDoClient(HttpClient httpClient, IOptions<AzDoOptio
         DateTimeOffset? CreationDate,
         GitRepositoryRef? Repository,
         IReadOnlyList<GitReviewer>? Reviewers,
-        string? MergeStatus);
+        string? MergeStatus,
+        DateTimeOffset? ClosedDate);
 
-    private sealed record IdentityRef(string? Id, string? DisplayName);
+    private sealed record IdentityRef(string? Id, string? DisplayName, string? UniqueName);
 
-    private sealed record GitReviewer(string? Id, string? DisplayName, int? Vote, bool? IsRequired, bool? IsContainer, IReadOnlyList<IdentityRef>? VotedFor);
+    private sealed record GitReviewer(
+        string? Id, string? DisplayName, string? UniqueName, int? Vote, bool? IsRequired, bool? IsContainer, bool? HasDeclined, IReadOnlyList<IdentityRef>? VotedFor);
 
     private sealed record GitRepositoryRef(string? Id, string? Name);
 

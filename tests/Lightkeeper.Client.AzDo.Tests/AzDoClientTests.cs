@@ -85,6 +85,50 @@ public sealed class AzDoClientTests
     }
 
     [Fact]
+    public async Task Lists_completed_pull_requests_in_the_period_with_every_reviewer_vote_oldest_completion_first()
+    {
+        var handler = new StubHttpMessageHandler(_ => Respond(CompletedPage(3, 1, 2)));
+
+        var result = await Client(handler).GetCompletedPullRequestsAsync(Organization, Project, ClosedFrom, ClosedFrom.AddDays(2), TestContext.Current.CancellationToken);
+
+        Assert.Equal(
+            "https://dev.azure.com/fabrikam/Fabrikam%20Fiber/_apis/git/pullrequests?searchCriteria.status=completed&searchCriteria.queryTimeRangeType=closed" +
+            "&searchCriteria.minTime=2025-01-01T00%3A00%3A00Z&searchCriteria.maxTime=2025-01-03T00%3A00%3A00Z&$top=100&$skip=0&api-version=7.1",
+            handler.LastRequest!.RequestUri!.AbsoluteUri);
+        Assert.False(result.Value!.Truncated);
+
+        // Pull request 3 closed exactly at the exclusive end of the period.
+        Assert.Equal([1, 2], result.Value.PullRequests.Select(pr => pr.Id));
+
+        var first = result.Value.PullRequests[0];
+        Assert.Equal("release/2025.01.00", first.TargetBranch);
+        Assert.Equal("feature/x", first.SourceBranch);
+        Assert.Equal(new AzDoIdentity(null, "Author 1", null), first.CreatedBy);
+        Assert.Equal("https://dev.azure.com/fabrikam/Fabrikam%20Fiber/_git/repo-1/pullrequest/1", first.WebUrl);
+        Assert.Equal(ClosedFrom, first.Closed);
+        Assert.Equal(
+            [
+                new AzDoReviewerVote(new AzDoIdentity("group", @"[DC]\Code Reviewers", null), 0, Approved: true, IsRequired: true, IsGroup: true, HasDeclined: false),
+                new AzDoReviewerVote(new AzDoIdentity("ana", "Ana Diaz", "ana@fabrikam.com"), 10, Approved: true, IsRequired: false, IsGroup: false, HasDeclined: false),
+                new AzDoReviewerVote(new AzDoIdentity("lee", "Lee Park", "lee@fabrikam.com"), -5, Approved: false, IsRequired: true, IsGroup: false, HasDeclined: true),
+            ],
+            first.Reviewers);
+    }
+
+    [Fact]
+    public async Task Completed_listing_stops_at_its_maximum_and_says_so()
+    {
+        var full = Page([.. Enumerable.Range(1, AzDoClient.PageSize)]);
+        var calls = 0;
+        var handler = new StubHttpMessageHandler(_ => { calls++; return Respond(full); });
+
+        var result = await Client(handler).GetCompletedPullRequestsAsync(Organization, Project, ClosedFrom, ClosedFrom.AddDays(2), TestContext.Current.CancellationToken);
+
+        Assert.Equal(AzDoClient.MaxCompletedPullRequests / AzDoClient.PageSize, calls);
+        Assert.True(result.Value!.Truncated);
+    }
+
+    [Fact]
     public async Task Missing_token_makes_no_call()
     {
         var handler = new StubHttpMessageHandler(_ => Respond(Page()));
@@ -124,6 +168,29 @@ public sealed class AzDoClientTests
             .GetActivePullRequestsAsync(Organization, Project, TestContext.Current.CancellationToken);
 
         Assert.Equal(AzDoResultStatus.Unreachable, result.Status);
+    }
+
+    private static readonly DateTimeOffset ClosedFrom = new(2025, 1, 1, 0, 0, 0, TimeSpan.Zero);
+
+    /// <summary>Completed pull requests; each closes <c>id - 1</c> days after <see cref="ClosedFrom"/>, so pull request 1 closes at its start.</summary>
+    private static string CompletedPage(params int[] ids)
+    {
+        var page = JsonNode.Parse(Page(ids))!;
+        foreach (var pr in page["value"]!.AsArray())
+        {
+            var id = pr!["pullRequestId"]!.GetValue<int>();
+            pr["closedDate"] = ClosedFrom.AddDays(id - 1).ToString("O");
+            pr["sourceRefName"] = "refs/heads/feature/x";
+            pr["targetRefName"] = "refs/heads/release/2025.01.00";
+            foreach (var reviewer in pr["reviewers"]!.AsArray())
+            {
+                var reviewerId = reviewer!["id"]!.GetValue<string>();
+                if (reviewerId != "group") reviewer["uniqueName"] = $"{reviewerId}@fabrikam.com";
+                if (reviewerId == "lee") reviewer["hasDeclined"] = true;
+            }
+        }
+
+        return page.ToJsonString();
     }
 
     private static AzDoPullRequest PullRequest(int id) =>

@@ -9,6 +9,8 @@ internal sealed class FakeAzDoClient : IAzDoClient
 
     public AzDoResult<AzDoCommentCount> CommentResult { get; set; } = new(AzDoResultStatus.Succeeded, new AzDoCommentCount(1, 2));
 
+    public AzDoResult<AzDoCompletedPullRequests> CompletedResult { get; set; } = new(AzDoResultStatus.Succeeded, new AzDoCompletedPullRequests([], Truncated: false));
+
     public List<(string Organization, string Project)> Requests { get; } = [];
 
     public List<int> CommentRequests { get; } = [];
@@ -28,4 +30,8 @@ internal sealed class FakeAzDoClient : IAzDoClient
         lock (CommentRequests) CommentRequests.Add(pullRequest.Id);
         return Task.FromResult(CommentResult);
     }
+
+    public Task<AzDoResult<AzDoCompletedPullRequests>> GetCompletedPullRequestsAsync(
+        string organization, string project, DateTimeOffset closedFrom, DateTimeOffset closedTo, CancellationToken cancellationToken) =>
+        Task.FromResult(CompletedResult);
 }

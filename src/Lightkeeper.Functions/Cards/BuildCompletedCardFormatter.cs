@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using Lightkeeper.Client.AzDo;
 using Lightkeeper.Functions.Models;
 using Lightkeeper.Functions.Routing;
 
@@ -63,7 +64,7 @@ public sealed class BuildCompletedCardFormatter : IServiceHookCardFormatter
             pipeline + SubtitleSeparator + build.BuildNumber,
             [
                 (FactNames.Project, project),
-                (FactNames.Branch, build.SourceBranch is { } branch ? CardStyle.Branch(branch) : null),
+                (FactNames.Branch, build.SourceBranch is { } branch ? AzDoRefs.BranchName(branch) : null),
                 (FactNames.Repository, build.Repository?.Name),
                 (FactNames.RequestedFor, build.RequestedFor?.DisplayName),
                 (FactNames.Reason, build.Reason is { } reason ? CardStyle.BuildReason(reason) : null),

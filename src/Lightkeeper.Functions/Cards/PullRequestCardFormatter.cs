@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using Lightkeeper.Client.AzDo;
 using Lightkeeper.Functions.Models;
 using Lightkeeper.Functions.Routing;
 
@@ -56,8 +57,8 @@ public sealed class PullRequestCardFormatter(string eventType) : IServiceHookCar
         }
 
         var id = pr.PullRequestId!.Value.ToString(CultureInfo.InvariantCulture);
-        var source = pr.SourceRefName is { } sourceRef ? CardStyle.Branch(sourceRef) : null;
-        var target = pr.TargetRefName is { } targetRef ? CardStyle.Branch(targetRef) : null;
+        var source = pr.SourceRefName is { } sourceRef ? AzDoRefs.BranchName(sourceRef) : null;
+        var target = pr.TargetRefName is { } targetRef ? AzDoRefs.BranchName(targetRef) : null;
         var isDraft = pr.IsDraft == true;
         var status = isDraft ? PullRequestStatuses.Draft : PullRequestStatuses.DisplayName(pr.Status!);
         var branches = source is null || target is null ? source ?? target : source + BranchArrow + target;

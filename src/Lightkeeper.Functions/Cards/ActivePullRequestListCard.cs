@@ -287,7 +287,7 @@ public static class ActivePullRequestListCard
         }
 
         IReadOnlyList<AdaptiveTextRun> branches =
-            [.. Interleave(BranchArrow, new[] { pr.SourceRefName, pr.TargetRefName }.OfType<string>().Select(b => Value(CardStyle.Branch(b), RepositoryColor)))];
+            [.. Interleave(BranchArrow, new[] { pr.SourceRefName, pr.TargetRefName }.OfType<string>().Select(b => Value(AzDoRefs.BranchName(b), RepositoryColor)))];
         return Line(Interleave(
             Space,
             pr.Author is { } author ? [Value($"{CardStyle.PersonMarker} {author}", CardStyle.PersonColor)] : [],

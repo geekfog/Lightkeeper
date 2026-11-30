@@ -35,7 +35,6 @@ public static class CardStyle
     private const string BoldMarker = "**";
     private const string CR = "\r";
     private const string LF = "\n";
-    private const string BranchPrefix = "refs/heads/";
 
     private static readonly Dictionary<string, Tone> BuildResultTones = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -81,9 +80,6 @@ public static class CardStyle
         { TotalMinutes: >= 1 } => string.Create(CultureInfo.InvariantCulture, $"{value.Minutes}m {value.Seconds:00}s"),
         _ => string.Create(CultureInfo.InvariantCulture, $"{Math.Max(0, value.Seconds)}s"),
     };
-
-    public static string Branch(string sourceBranch) =>
-        sourceBranch.StartsWith(BranchPrefix, StringComparison.Ordinal) ? sourceBranch[BranchPrefix.Length..] : sourceBranch;
 
     /// <summary>
     /// Plain one-paragraph text cut to <paramref name="maxChars"/>, ending with an ellipsis when cut; null when nothing is left.

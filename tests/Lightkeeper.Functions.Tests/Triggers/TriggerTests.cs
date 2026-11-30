@@ -1,3 +1,4 @@
+using Lightkeeper.Client.AzDo;
 using Lightkeeper.Functions.Diagnostics;
 using Lightkeeper.Functions.Notifications;
 using Lightkeeper.Functions.Triggers;
@@ -13,6 +14,16 @@ public sealed class TriggerTests
         {
             var statusCode = AzureDevOpsServiceHookTrigger.ToStatusCode(outcome);
             Assert.Equal(outcome is NotificationOutcome.WorkflowAccepted or NotificationOutcome.Skipped, statusCode is >= 200 and < 300);
+        }
+    }
+
+    [Fact]
+    public void Report_succeeds_only_when_Azure_DevOps_lists_the_pull_requests()
+    {
+        foreach (var status in Enum.GetValues<AzDoResultStatus>())
+        {
+            var statusCode = CompletedPullRequestsReportTrigger.ToStatusCode(status);
+            Assert.Equal(status == AzDoResultStatus.Succeeded, statusCode is >= 200 and < 300);
         }
     }
 
