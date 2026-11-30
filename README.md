@@ -42,6 +42,7 @@ No foghorn required.
   - [Project structure](#structure)
   - [Extending Lightkeeper](#extending)
   - [Settings](#settings)
+- [🚧 Releases](#releases)
 
 # <a id="overview">📃</a> Overview
 
@@ -572,3 +573,31 @@ Application settings read by the function. Values entered during hosted setup ar
 Instance size and scale-out are parameters in [resources.bicep](infra/resources.bicep): `p_InstanceMemoryMB` accepts 512, 2048, or 4096 (default 2048), and `p_MaximumInstanceCount` accepts 40 to 1000 (default 40).
 
 Any setting can come from the app's Key Vault instead: a secret named `TeamsWorkflow--FallbackWebhookUrl` overrides `TeamsWorkflow__FallbackWebhookUrl` after the next restart. If the Key Vault cannot be read at startup, the app does not start, so build and pull request notifications stop too until it can.
+
+# <a id="releases">🚧</a> Releases
+
+*Each entry is a specific version (release/\* branch), in descending order (newest version up top), with a plain bullet list summarizing each change without technical jargon.*
+
+### v01.02 — 2026-11-30
+
+- A new report gives Power BI every pull request completed in a project during a chosen period, with each reviewer's vote, so it can chart who approves the most pull requests.
+- The report is protected by its own access key, separate from the one Azure DevOps uses to send events.
+
+### v01.01 — 2026-11-25
+
+- The active pull request list shows each pull request's review status: ready to complete once every required reviewer approves, waiting more than 2 business days, or still in review.
+- The active pull request list flags pull requests that have merge conflicts with their target branch.
+- The active pull request list shows the newest pull requests first and spreads long lists across numbered cards.
+- Each pull request in the list shows its author, ready-for-review date and age, repository, and branches on color-coded, indented lines.
+- The card preview script stops with setup instructions when local settings are missing, instead of waiting on a host that cannot start.
+- Releases deploy from release branches instead of the main branch.
+
+### v01.00 — 2026-11-25
+
+- Teams cards when a build finishes, colored by its result.
+- One Teams card per pull request when it becomes ready for review.
+- An optional list of every active pull request in the project, posted when a new one becomes ready for review.
+- A general card for every other Azure DevOps event.
+- Notification rules, editable without a release, that decide which events post and to which Teams channels.
+- A log of every event received and what happened to it, kept 90 days by default.
+- Failed deliveries to Teams show as failures in Azure DevOps service-hook history.
