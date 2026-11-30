@@ -17,6 +17,13 @@ public sealed class CompletedPullRequestsQueryTests
     }
 
     [Fact]
+    public void Team_is_optional()
+    {
+        Assert.Null(Parse(("organization", "o"), ("project", "p"), ("from", "2025-01-01"))!.Team);
+        Assert.Equal("DC2 Dev Team", Parse(("organization", "o"), ("project", "p"), ("from", "2025-01-01"), ("team", " DC2 Dev Team "))!.Team);
+    }
+
+    [Fact]
     public void Missing_to_runs_until_now() =>
         Assert.Equal(Now, Parse(("organization", "o"), ("project", "p"), ("from", "2025-01-01"))!.ClosedTo);
 

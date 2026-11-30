@@ -5,12 +5,14 @@ using Microsoft.AspNetCore.Http;
 namespace Lightkeeper.Functions.Reports;
 
 /// <summary>Which completed pull requests a report covers: an organization, a project, and a period of completion times, from inclusive and to exclusive.</summary>
-public sealed record CompletedPullRequestsQuery(string Organization, string Project, DateTimeOffset ClosedFrom, DateTimeOffset ClosedTo)
+/// <param name="Team">Team whose sprints name each pull request's sprint; null for the project's default team.</param>
+public sealed record CompletedPullRequestsQuery(string Organization, string Project, DateTimeOffset ClosedFrom, DateTimeOffset ClosedTo, string? Team = null)
 {
     public const string OrganizationParameter = "organization";
     public const string ProjectParameter = "project";
     public const string FromParameter = "from";
     public const string ToParameter = "to";
+    public const string TeamParameter = "team";
 
     /// <summary>A date with no time, read as midnight UTC.</summary>
     public const string DateFormat = "yyyy-MM-dd";
@@ -28,6 +30,7 @@ public sealed record CompletedPullRequestsQuery(string Organization, string Proj
         var project = query[ProjectParameter].ToString().Trim();
         var from = query[FromParameter].ToString().Trim();
         var to = query[ToParameter].ToString().Trim();
+        var team = query[TeamParameter].ToString().Trim();
 
         error = organization.Length == 0 ? Missing(OrganizationParameter)
             : project.Length == 0 ? Missing(ProjectParameter)
@@ -54,7 +57,7 @@ public sealed record CompletedPullRequestsQuery(string Organization, string Proj
             return false;
         }
 
-        result = new(organization, project, closedFrom, closedTo);
+        result = new(organization, project, closedFrom, closedTo, team.Length == 0 ? null : team);
         return true;
     }
 

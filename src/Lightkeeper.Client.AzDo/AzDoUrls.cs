@@ -33,6 +33,10 @@ public static class AzDoUrls
         new(Project(organization, project),
             string.Create(CultureInfo.InvariantCulture, $"_apis/git/repositories/{Segment(repositoryId)}/pullRequests/{pullRequestId}/threads?api-version={ApiVersion}"));
 
+    /// <summary>Work REST API "Iterations - List" for a team; with no team, the project's default team.</summary>
+    internal static Uri TeamIterations(string organization, string project, string? team) =>
+        new(Project(organization, project), $"{(string.IsNullOrWhiteSpace(team) ? string.Empty : Segment(team) + "/")}_apis/work/teamsettings/iterations?api-version={ApiVersion}");
+
     private static Uri PullRequestSearch(string organization, string project, string criteria, int skip, int top) =>
         new(Project(organization, project), string.Create(CultureInfo.InvariantCulture, $"_apis/git/pullrequests?{criteria}&$top={top}&$skip={skip}&api-version={ApiVersion}"));
 

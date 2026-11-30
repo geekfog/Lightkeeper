@@ -128,6 +128,32 @@ public sealed class AzDoClientTests
         Assert.True(result.Value!.Truncated);
     }
 
+    [Theory]
+    [InlineData(null, "https://dev.azure.com/fabrikam/Fabrikam%20Fiber/_apis/work/teamsettings/iterations?api-version=7.1")]
+    [InlineData("Web Team", "https://dev.azure.com/fabrikam/Fabrikam%20Fiber/Web%20Team/_apis/work/teamsettings/iterations?api-version=7.1")]
+    public async Task Lists_a_team_s_sprints_with_their_dates(string? team, string expectedUrl)
+    {
+        var iterations = new JsonObject
+        {
+            ["value"] = new JsonArray(
+                new JsonObject
+                {
+                    ["name"] = "Sprint 5",
+                    ["path"] = @"Fabrikam Fiber\Sprint 5",
+                    ["attributes"] = new JsonObject { ["startDate"] = "2025-09-29T00:00:00Z", ["finishDate"] = "2025-10-12T00:00:00Z", ["timeFrame"] = "past" },
+                },
+                new JsonObject { ["name"] = "Backlog", ["path"] = @"Fabrikam Fiber\Backlog", ["attributes"] = new JsonObject() }),
+        }.ToJsonString();
+        var handler = new StubHttpMessageHandler(_ => Respond(iterations));
+
+        var result = await Client(handler).GetSprintsAsync(Organization, Project, team, TestContext.Current.CancellationToken);
+
+        Assert.Equal(expectedUrl, handler.LastRequest!.RequestUri!.AbsoluteUri);
+        Assert.Equal(
+            [new AzDoSprint("Sprint 5", @"Fabrikam Fiber\Sprint 5", new DateOnly(2025, 9, 29), new DateOnly(2025, 10, 12)), new AzDoSprint("Backlog", @"Fabrikam Fiber\Backlog", null, null)],
+            result.Value!);
+    }
+
     [Fact]
     public async Task Missing_token_makes_no_call()
     {

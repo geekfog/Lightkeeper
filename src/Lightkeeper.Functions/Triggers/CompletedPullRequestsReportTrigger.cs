@@ -8,7 +8,7 @@ using Lightkeeper.Functions.Reports;
 
 namespace Lightkeeper.Functions.Triggers;
 
-/// <summary>Answers a GET with every pull request completed in a period, for reporting tools such as Power BI. Callers authenticate with a function key.</summary>
+/// <summary>Answers a GET with every pull request completed in a period and the sprint it was completed in, for reporting tools such as Power BI. Callers authenticate with a function key.</summary>
 public sealed partial class CompletedPullRequestsReportTrigger(IAzDoClient azDo, TimeProvider timeProvider, ILogger<CompletedPullRequestsReportTrigger> logger)
 {
     public const string FunctionName = "CompletedPullRequestsReport";
@@ -30,13 +30,13 @@ public sealed partial class CompletedPullRequestsReportTrigger(IAzDoClient azDo,
             return new ObjectResult(new FunctionResponse(InvalidQueryOutcome, error, correlationId)) { StatusCode = StatusCodes.Status400BadRequest };
         }
 
-        var result = await azDo.GetCompletedPullRequestsAsync(query.Organization, query.Project, query.ClosedFrom, query.ClosedTo, cancellationToken);
-        if (!result.Succeeded)
-        {
-            return new ObjectResult(new FunctionResponse(result.Status.ToString(), FailureDetail(result), correlationId)) { StatusCode = ToStatusCode(result.Status) };
-        }
+        var pullRequestsCall = azDo.GetCompletedPullRequestsAsync(query.Organization, query.Project, query.ClosedFrom, query.ClosedTo, cancellationToken);
+        var sprintsCall = azDo.GetSprintsAsync(query.Organization, query.Project, query.Team, cancellationToken);
+        var (pullRequests, sprints) = (await pullRequestsCall, await sprintsCall);
+        if (!pullRequests.Succeeded) return Failure(pullRequests, correlationId);
+        if (!sprints.Succeeded) return Failure(sprints, correlationId);
 
-        var report = CompletedPullRequestsReport.Create(query, result.Value!, now);
+        var report = CompletedPullRequestsReport.Create(query, pullRequests.Value!, new SprintCalendar(sprints.Value!), now);
         LogReported(logger, report.Count, query.Organization, query.Project, query.ClosedFrom, query.ClosedTo, report.Truncated);
         return new OkObjectResult(report);
     }
@@ -48,6 +48,9 @@ public sealed partial class CompletedPullRequestsReportTrigger(IAzDoClient azDo,
         AzDoResultStatus.TimedOut => StatusCodes.Status504GatewayTimeout,
         _ => StatusCodes.Status502BadGateway,
     };
+
+    private static ObjectResult Failure<T>(AzDoResult<T> result, string correlationId) =>
+        new(new FunctionResponse(result.Status.ToString(), FailureDetail(result), correlationId)) { StatusCode = ToStatusCode(result.Status) };
 
     private static string FailureDetail<T>(AzDoResult<T> result) => result.Status switch
     {

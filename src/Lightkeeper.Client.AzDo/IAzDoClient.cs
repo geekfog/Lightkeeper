@@ -12,6 +12,9 @@ public interface IAzDoClient
     /// <summary>Every pull request in the project completed at or after <paramref name="closedFrom"/> and before <paramref name="closedTo"/>, oldest completion first, with every reviewer's vote.</summary>
     Task<AzDoResult<AzDoCompletedPullRequests>> GetCompletedPullRequestsAsync(
         string organization, string project, DateTimeOffset closedFrom, DateTimeOffset closedTo, CancellationToken cancellationToken);
+
+    /// <summary>Every sprint of a team, as its sprint settings list them; with no <paramref name="team"/>, the project's default team.</summary>
+    Task<AzDoResult<IReadOnlyList<AzDoSprint>>> GetSprintsAsync(string organization, string project, string? team, CancellationToken cancellationToken);
 }
 
 public enum AzDoResultStatus
@@ -67,7 +70,7 @@ public sealed record AzDoCompletedPullRequests(IReadOnlyList<AzDoCompletedPullRe
 /// <param name="TargetBranch">Branch name without <c>refs/heads/</c>, such as <c>release/2025.01.00</c>.</param>
 /// <param name="WebUrl">The pull request page, escaped so it can be used as a link as is.</param>
 /// <param name="Reviewers">Every reviewer, required or optional, users and groups, in the order Azure DevOps lists them.</param>
-public sealed record AzDoCompletedPullRequest(
+public record AzDoCompletedPullRequest(
     int Id,
     string Title,
     string Repository,
@@ -78,6 +81,11 @@ public sealed record AzDoCompletedPullRequest(
     DateTimeOffset? Closed,
     string WebUrl,
     IReadOnlyList<AzDoReviewerVote> Reviewers);
+
+/// <summary>A team sprint. Azure DevOps stores its dates without a time; a sprint without both dates has no schedule.</summary>
+/// <param name="Path">Iteration path, such as <c>Fabrikam Fiber\Sprint 5</c>.</param>
+/// <param name="Finish">Last day of the sprint, inclusive.</param>
+public sealed record AzDoSprint(string Name, string Path, DateOnly? Start, DateOnly? Finish);
 
 /// <param name="UniqueName">Sign-in name, usually an email address for a user.</param>
 public sealed record AzDoIdentity(string? Id, string? DisplayName, string? UniqueName);

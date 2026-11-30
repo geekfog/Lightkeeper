@@ -66,6 +66,16 @@ public sealed partial class AzDoClient(HttpClient httpClient, IOptions<AzDoOptio
         return new(AzDoResultStatus.Succeeded, new AzDoCompletedPullRequests(pullRequests, pages.Value.Truncated));
     }
 
+    public async Task<AzDoResult<IReadOnlyList<AzDoSprint>>> GetSprintsAsync(string organization, string project, string? team, CancellationToken cancellationToken)
+    {
+        var iterations = await GetJsonAsync<ListResponse<TeamIteration>>(
+            AzDoUrls.TeamIterations(organization, project, team), $"sprint listing for {organization}/{project}", cancellationToken);
+        if (!iterations.Succeeded) return new(iterations.Status, StatusCode: iterations.StatusCode);
+
+        return new(AzDoResultStatus.Succeeded,
+            [.. (iterations.Value?.Value ?? []).Select(i => new AzDoSprint(i.Name ?? string.Empty, i.Path ?? string.Empty, Day(i.Attributes?.StartDate), Day(i.Attributes?.FinishDate)))]);
+    }
+
     public async Task<AzDoResult<AzDoCommentCount>> GetCommentCountAsync(string organization, string project, AzDoPullRequest pullRequest, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(pullRequest.RepositoryId)) return new(AzDoResultStatus.Rejected);
@@ -194,6 +204,8 @@ public sealed partial class AzDoClient(HttpClient httpClient, IOptions<AzDoOptio
 
     private static AzDoIdentity Identity(GitReviewer reviewer) => new(reviewer.Id, reviewer.DisplayName, reviewer.UniqueName);
 
+    private static DateOnly? Day(DateTimeOffset? date) => date is { } value ? DateOnly.FromDateTime(value.UtcDateTime) : null;
+
     private sealed record Pages<T>(IReadOnlyList<T> Items, bool Truncated);
 
     /// <summary>Git REST API list responses; only fields Lightkeeper uses are mapped.</summary>
@@ -222,6 +234,11 @@ public sealed partial class AzDoClient(HttpClient httpClient, IOptions<AzDoOptio
     private sealed record GitThread(string? Status, bool? IsDeleted, IReadOnlyList<GitComment>? Comments);
 
     private sealed record GitComment(string? CommentType, bool? IsDeleted);
+
+    /// <summary>Work REST API team iteration; only fields Lightkeeper uses are mapped.</summary>
+    private sealed record TeamIteration(string? Name, string? Path, TeamIterationAttributes? Attributes);
+
+    private sealed record TeamIterationAttributes(DateTimeOffset? StartDate, DateTimeOffset? FinishDate);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Azure DevOps was not called: {Section}:{Setting} is empty.")]
     private static partial void LogNotConfigured(ILogger logger, string section, string setting);

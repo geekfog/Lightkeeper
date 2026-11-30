@@ -102,7 +102,7 @@ flowchart LR
 | Pull request ready for review | One 👀 card per pull request, the first time it arrives active and not a draft: when created ready, or when a draft is published. It shows the title, repository, source and target branches, creation time in each viewer's own time zone, project, number, author, reviewers (required first), and the description with its formatting (up to 600 characters; headings show as bold lines), with a **Review pull request** button. | Pushes, votes, and other later updates do not post again. Drafts, completed, and abandoned pull requests never post. |
 | Active pull request list | With a rule's `NotificationType` set to `ActiveList`, the moment a pull request becomes ready for review posts 👀 cards listing every active, non-draft pull request in its project, one block each: the new one first with ⭐ before it, then the others newest first by when they became ready for review. Each card holds 8 pull requests, with up to 5 cards (40 pull requests) and a count of any left out on the last. When there is more than one card, each header says which it is, such as `15 active pull requests (1 of 2)`, and cards after the first have a **Review PR** button for the new pull request to the right of the header. Each block shows the number and linked title (cut to 70 characters with … so it stays on one line) across its full width, with a status before the number: 🏁 when it has required reviewers and all of them approved, so it only needs completing; otherwise 🙈 when over 2 business days, or 🔍 when not (the new pull request gets 🏁 after its ⭐, or no status); under it, with a **Review PR** button to the right, gray ▸ bullet lines whose wrapped text stays indented past the bullet: one wrapping line with 🧑 author, 📅 the date it became ready for review in each viewer's own time zone (when it was announced, which for a published draft is when it was published; its created date if it was never announced) and the time since then in years, months, and days, such as `(7M)`, `(6M, 30d)`, or `(1Y, 2M, 3d)`, in red when over 2 business days (`Now` for the new pull request, and no age for others ready since the same day), 🌿 repository, and source → target branch, with the date and age in blue and the repository and branches in green, the author in amber, only spaces between the author, date, and repository, and the dot before the branches, parentheses, and arrow in gray; then resolved of total comment threads, with a green ✔ when all are resolved and a red ✔ otherwise, followed on the same line by `Merge conflicts` in red when merging into the target branch conflicts; then required reviewers, ✅ when approved, with the members who approved for a group, and the `Required:` label, commas, and parentheses in gray. The comment and reviewer lines appear only when there are any. | Needs the [personal access token](#settings). When Azure DevOps cannot supply the list, the pull request card posts instead. A pull request whose comments cannot be counted has no comment line, and the log `Detail` says how many. |
 | Any other event | A 🔔 card (📋 for work items) for every other Azure DevOps event (work items, pushes, releases, and the rest), built from the summary Azure DevOps sends with it: its message, the project, the details, and an **Open in Azure DevOps** button when the event has a web link. | Rules can match only its trigger and project. Nothing posts until a rule includes that trigger. |
-| Completed pull request report | A `GET` that returns every pull request completed in one organization and project during a period (the end is optional and defaults to now), each with its target branch, author, completion time, and every reviewer with their vote, ready for a [Power BI](#report-powerbi) chart of approvals by reviewer. | Needs the [personal access token](#settings). Reads at most 10,000 pull requests per request and says when it stopped there. Only reviewers still on the pull request when it completed are listed. |
+| Completed pull request report | A `GET` that returns every pull request completed in one organization and project during a period (the end is optional and defaults to now), each with its target branch, author, completion time, the team sprint it was completed in, and every reviewer with their vote, ready for a [Power BI](#report-powerbi) chart of approvals by reviewer and sprint. | Needs the [personal access token](#settings). Reads at most 10,000 pull requests per request and says when it stopped there. Only reviewers still on the pull request when it completed are listed. |
 | Notification rules | Per organization and project, notify or skip by trigger, pipeline folder, pipeline name, and status (for example failures only), and send each event to one or several channels. Rules switch on and off without losing their settings. | The first matching rule decides, so one event follows one rule. Events no rule matches are skipped. |
 | Notification log | One row per request: what arrived (including the full payload), which rule decided, and what each Teams Workflow answered. Kept 90 days by default. | |
 | Delivery failure reporting | When any chosen Teams Workflow refuses the card, cannot be reached, or does not answer in time, Azure DevOps records a failed delivery in its service-hook history. The other workflows still get the card. | Success means every workflow accepted the card; whether Teams then shows it depends on the workflow. A failed delivery is not retried, which avoids duplicate posts. |
@@ -295,7 +295,7 @@ Tables have no fixed columns: a column such as `NotificationType` shows only onc
 
 # <a id="report">📊</a> Completed Pull Request Report
 
-`GET /api/reports/completed-pull-requests` returns every pull request completed in one Azure DevOps project during a period, with every reviewer's vote, so Power BI can chart who approves the most pull requests, whatever branch they target. It reads Azure DevOps on every call and stores nothing.
+`GET /api/reports/completed-pull-requests` returns every pull request completed in one Azure DevOps project during a period, with the sprint it was completed in and every reviewer's vote, so Power BI can chart who approves the most pull requests in each sprint, whatever branch they target. It reads Azure DevOps on every call and stores nothing.
 
 ```mermaid
 flowchart LR
@@ -305,7 +305,7 @@ flowchart LR
     rptApi["Azure DevOps REST API"]
     rptPowerBi -->|GET + function key| rptTrigger
     rptTrigger --> rptClient
-    rptClient -->|GET completed pull requests + token| rptApi
+    rptClient -->|GET completed pull requests, sprints + token| rptApi
 ```
 
 ## <a id="report-request">Request</a>
@@ -318,6 +318,7 @@ Hosted calls need the function key of the `CompletedPullRequestsReport` function
 | `project` | Yes | Azure DevOps project, such as `Fabrikam Fiber`. |
 | `from` | Yes | Start of the period: a date (`2025-01-01`, midnight UTC) or an ISO 8601 date-time (`2025-01-01T08:00:00-05:00`; no offset means UTC). Pull requests completed at this moment are included. |
 | `to` | No | End of the period, in the same forms. A date includes that whole day, so `to=2025-12-31` covers December 31. Empty means now. Must be after `from`. |
+| `team` | No | Team whose sprints name each pull request's `sprint`, such as `Web Team`. Empty means the project's default team. |
 
 Example: `https://<app-host-name>/api/reports/completed-pull-requests?organization=fabrikam&project=Fabrikam%20Fiber&from=2025-01-01&code=<function key>`.
 
@@ -327,7 +328,7 @@ Example: `https://<app-host-name>/api/reports/completed-pull-requests?organizati
 | 400 | `InvalidQuery` | A parameter is missing or unreadable, or `from` is not before `to`. `detail` names it. |
 | 401 | | Hosted call without a valid function key. |
 | 500 | `NotConfigured` | The [personal access token](#settings) is not set. |
-| 502 | `Rejected` | Azure DevOps refused the call, usually an unknown organization or project, or a token without **Code › Read** there. `detail` has the HTTP status Azure DevOps returned. |
+| 502 | `Rejected` | Azure DevOps refused the call, usually an unknown organization or project, or a token without **Code › Read** and **Work Items › Read** there. `detail` has the HTTP status Azure DevOps returned. |
 | 502 | `Unreachable` | Azure DevOps could not be reached. |
 | 504 | `TimedOut` | One Azure DevOps call took longer than `AzDo__Timeout` ([settings](#settings)). |
 
@@ -343,12 +344,14 @@ JSON with the period and the pull requests, oldest completion first. Dates are I
 | `closedFrom`, `closedTo` | The period actually used, from inclusive and to exclusive. |
 | `generatedUtc` | When the report was made. |
 | `count` | Number of pull requests in `pullRequests`. |
+| `team` | As requested; `null` for the project's default team. |
 | `truncated` | `true` when the report stopped at the 10,000 pull requests it reads at most, so more may have completed in the period; ask again with a shorter period. |
 | `pullRequests[].id`, `title`, `repository`, `webUrl` | The pull request, its repository, and its web page address (escaped). |
 | `pullRequests[].sourceBranch`, `targetBranch` | Branch names without `refs/heads/`, such as `feature/login` and `release/2025.01.00`. |
 | `pullRequests[].createdBy`, `created` | Author and creation time. |
 | `pullRequests[].createdBy` | The author: `id`, `displayName`, and `uniqueName` (the sign-in name, usually an email address). |
 | `pullRequests[].created`, `closed` | When it was created and completed. Azure DevOps does not list who completed it. |
+| `pullRequests[].sprint` | Name of the team sprint whose dates include the UTC day it was completed, such as `Sprint 5`. When sprints overlap, the one that started first; between sprints, the one that finished last; `null` before the first sprint. Every approval of the pull request counts toward this sprint. |
 | `pullRequests[].reviewers[]` | Every reviewer, required or optional, users and groups. |
 | `reviewers[].identity` | `id`, `displayName`, and `uniqueName`, as for `createdBy`. |
 | `reviewers[].vote` | `10` approved, `5` approved with suggestions, `0` no vote, `-5` waiting for author, `-10` rejected. |
@@ -363,10 +366,10 @@ A member who approves for a group appears both as themselves and through the gro
 | --- | --- |
 | Add the query | **Home › Get data › Blank query › Advanced Editor**, paste the query below the table, and replace `<app-host-name>`, `<organization>`, `<project>`, and the `from` date. For a local host, use `http://localhost:7071/api/`. |
 | Sign in | When asked for credentials for the address, choose **Web API** and paste the `CompletedPullRequestsReport` [function key](#hosted-verify) as the key, so the key stays out of the query and the report file. Locally, choose **Anonymous**. |
-| Chart approvals | **Stacked column chart** titled `Approvals vs Reviewer`: X-axis `Reviewer`, Y-axis `id` as **Count**. |
+| Chart approvals | **Stacked column chart** titled `Approvals vs Reviewer`: X-axis `Reviewer`, Y-axis `id` as **Count**, Legend `sprint`. |
 | Refresh in the Power BI service | Publish, then **Semantic model › Settings › Data source credentials › Edit credentials**, authentication **Key**, with the same function key. |
 
-The query keeps one row per approval by a person, across every branch. Use `targetBranch` or `closed` as a chart legend or slicer to split the counts.
+The query keeps one row per approval by a person, across every branch, each with its pull request's `sprint`.
 
 ```m
 let
@@ -449,7 +452,7 @@ Needs Azure DevOps project administrator rights, and **Owner** (or **Contributor
 | Create the environment | Azure DevOps | **Pipelines › Environments › New environment**: `Lightkeeper PRD`, resource **None**. Add **Approvals and checks** there if releases should wait for approval. |
 | Create the pipeline | Azure DevOps | **Pipelines › New pipeline › GitHub** or **Azure Repos Git** › the repository › **Existing Azure Pipelines YAML file** › `/azure-pipelines.yaml` › **Save**. A private GitHub repository connects through the Azure Pipelines GitHub App: approve its installation for the repository when GitHub asks, or add the repository later on GitHub under **Settings › Applications › Installed GitHub Apps › Azure Pipelines › Configure**. |
 | Run it the first time | Azure DevOps | **Run pipeline**, then **Permit** each prompt for the variable groups, the service connection, and the environment. |
-| <a id="hosted-token">Store the personal access token</a> | Azure DevOps, then Azure | Needed only for `ActiveList` rules and the [completed pull request report](#report). In Azure DevOps: **User settings › Personal access tokens › New Token**, organization **All accessible organizations** (or the one organization), scope **Code › Read**. Then, as a user in `a_KeyVaultSecretsOfficers`: `az keyvault secret set --vault-name <base>kv --name AzDo--PersonalAccessToken --value <token>` and `az functionapp restart -g <base>rg -n <base>fcn`. Portal: **Key Vault › Objects › Secrets › Generate/Import**. The app reads secrets only when it starts, so restart it after every change, including renewing the token before it expires. |
+| <a id="hosted-token">Store the personal access token</a> | Azure DevOps, then Azure | Needed only for `ActiveList` rules and the [completed pull request report](#report). In Azure DevOps: **User settings › Personal access tokens › New Token**, organization **All accessible organizations** (or the one organization), scopes **Code › Read** and, for the report, **Work Items › Read**. Then, as a user in `a_KeyVaultSecretsOfficers`: `az keyvault secret set --vault-name <base>kv --name AzDo--PersonalAccessToken --value <token>` and `az functionapp restart -g <base>rg -n <base>fcn`. Portal: **Key Vault › Objects › Secrets › Generate/Import**. The app reads secrets only when it starts, so restart it after every change, including renewing the token before it expires. |
 
 ```powershell
 $scope = '/subscriptions/<subscription-id>'
@@ -496,7 +499,7 @@ Push to `main`, or run the pipeline by hand. The **Deploy infrastructure** step 
 | Preview every card type | `./scripts/Send-CardPreviews.ps1 [-ActiveListOrganization '<orgname>' -ActiveListProject '<projectname>']` ([details](#preview-cards)) | **Terminal › Run Task › Send card previews** |
 | Release | Push to `main` | **Source Control › Sync Changes** on `main` |
 
-Tests use Microsoft Testing Platform with xUnit v3 and run without the Functions host. They cover the failures that would lose, misroute, or misreport a notification: card mapping against the [official samples](samples/), draft and closed pull requests, announcing a pull request once (and again after a failed delivery), rule matching on real folder and pipeline names, priority order, status lists, delivery to several workflows, unreadable or misconfigured tables, table row mapping including large payloads, malformed or incomplete payloads, a workflow that rejects, times out, or cannot be reached (each must reach Azure DevOps as a failure), a missing or non-https webhook URL, caller-supplied correlation IDs, the completed pull request report (reading the period and its defaults, refusing incomplete or unreadable queries, the period's boundaries, every reviewer's vote and group approvals, stopping at the maximum and saying so, and a status code for each failure), the active pull request list (block contents, the starred pull request, review buttons, ages and business-day overdue, drafts left out, reviewer approvals, comment counts, staying under the Teams message size, and posting the pull request card when Azure DevOps cannot supply the list), and the Azure DevOps client's paging, reviewer and comment thread mapping, token authentication, and refused, timed-out, or unreachable calls. How the real workflow renders a card, how the host binds the triggers, and reads and writes against Table Storage are checked by sending a sample event, [locally](#run-locally) or [hosted](#hosted-verify).
+Tests use Microsoft Testing Platform with xUnit v3 and run without the Functions host. They cover the failures that would lose, misroute, or misreport a notification: card mapping against the [official samples](samples/), draft and closed pull requests, announcing a pull request once (and again after a failed delivery), rule matching on real folder and pipeline names, priority order, status lists, delivery to several workflows, unreadable or misconfigured tables, table row mapping including large payloads, malformed or incomplete payloads, a workflow that rejects, times out, or cannot be reached (each must reach Azure DevOps as a failure), a missing or non-https webhook URL, caller-supplied correlation IDs, the completed pull request report (reading the period and its defaults, refusing incomplete or unreadable queries, the period's boundaries, the sprint each pull request was completed in (overlapping sprints, days between sprints, before the first), every reviewer's vote and group approvals, stopping at the maximum and saying so, and a status code for each failure), the active pull request list (block contents, the starred pull request, review buttons, ages and business-day overdue, drafts left out, reviewer approvals, comment counts, staying under the Teams message size, and posting the pull request card when Azure DevOps cannot supply the list), and the Azure DevOps client's paging, reviewer and comment thread mapping, token authentication, and refused, timed-out, or unreachable calls. How the real workflow renders a card, how the host binds the triggers, and reads and writes against Table Storage are checked by sending a sample event, [locally](#run-locally) or [hosted](#hosted-verify).
 
 | Topic | Detail |
 | --- | --- |
@@ -540,7 +543,7 @@ flowchart LR
 | [Configuration](src/Lightkeeper.Functions/Configuration/) | Dependency registration, setting names, and loading Key Vault secrets at startup. |
 | [Diagnostics](src/Lightkeeper.Functions/Diagnostics/) | Correlation ID rules. |
 
-[src/Lightkeeper.Client.AzDo](src/Lightkeeper.Client.AzDo/) is the Azure DevOps REST client: its `AzDo` settings, web and API addresses, and a typed `HttpClient` that lists a project's active pull requests, counts a pull request's comment threads, and lists the pull requests completed in a period with every reviewer's vote. It does not depend on the Functions project.
+[src/Lightkeeper.Client.AzDo](src/Lightkeeper.Client.AzDo/) is the Azure DevOps REST client: its `AzDo` settings, web and API addresses, and a typed `HttpClient` that lists a project's active pull requests, counts a pull request's comment threads, lists the pull requests completed in a period with every reviewer's vote, and lists a team's sprints. It does not depend on the Functions project.
 
 The hosting plan is Flex Consumption, which runs only on Linux.
 
@@ -563,7 +566,7 @@ Application settings read by the function. Values entered during hosted setup ar
 | `TeamsWorkflow__FallbackWebhookUrl` | Secret https URL of the [fallback workflow](#overview), used when an Include rule names `fallback` or no workflow, or when the rule tables cannot be read. Never logged. | Empty; enter it yourself | Same name, from `a_TeamsWorkflowFallbackWebhookUrl` at release | Yes |
 | `TeamsWorkflow__Timeout` | How long to wait for each workflow, from `00:00:01` to `00:02:00`. | `00:00:15` | Not set, so `00:00:15`; to change it, add it to [resources.bicep](infra/resources.bicep) | No |
 | `NotificationLog__RetentionDays` | Days to keep [notification log](#rules-log) rows, from 1 to 3650. | `90` | Not set, so `90`; to change it, add it to [resources.bicep](infra/resources.bicep) | No |
-| `AzDo__PersonalAccessToken` | Secret Azure DevOps [personal access token](#hosted-token) with **Code › Read**, used by `ActiveList` rules and the [completed pull request report](#report). Empty makes those rules post the pull request card instead, and the report answer 500. Never logged. | Empty; enter it yourself | Key Vault secret `AzDo--PersonalAccessToken`, set by hand | No |
+| `AzDo__PersonalAccessToken` | Secret Azure DevOps [personal access token](#hosted-token) with **Code › Read** (and **Work Items › Read** for the report), used by `ActiveList` rules and the [completed pull request report](#report). Empty makes those rules post the pull request card instead, and the report answer 500. Never logged. | Empty; enter it yourself | Key Vault secret `AzDo--PersonalAccessToken`, set by hand | No |
 | `AzDo__Timeout` | How long to wait for each Azure DevOps call, from `00:00:01` to `00:02:00`. | `00:00:30` | Not set, so `00:00:30`; to change it, add it to [resources.bicep](infra/resources.bicep) | No |
 | `KeyVault__Uri` | Key Vault whose secrets are loaded as settings when the app starts, using the app's managed identity. Secrets override app settings of the same name. Empty skips Key Vault. | Empty | Set by the release to `https://<base>kv.vault.azure.net/` | No |
 | `APPLICATIONINSIGHTS_CONNECTION_STRING` | Enables OpenTelemetry export to Application Insights. Empty disables it. | Empty | Set by the release from Application Insights | No |
@@ -581,6 +584,7 @@ Any setting can come from the app's Key Vault instead: a secret named `TeamsWork
 ### v01.02 — 2026-11-30
 
 - A new report gives Power BI every pull request completed in a project during a chosen period, with each reviewer's vote, so it can chart who approves the most pull requests.
+- Each pull request in the report names the sprint it was completed in, so approvals can be charted by sprint.
 - The report is protected by its own access key, separate from the one Azure DevOps uses to send events.
 - The release log shows the report's web address next to the service hook's.
 

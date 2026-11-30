@@ -34,4 +34,7 @@ internal sealed class FakeAzDoClient : IAzDoClient
     public Task<AzDoResult<AzDoCompletedPullRequests>> GetCompletedPullRequestsAsync(
         string organization, string project, DateTimeOffset closedFrom, DateTimeOffset closedTo, CancellationToken cancellationToken) =>
         Task.FromResult(CompletedResult);
+
+    public Task<AzDoResult<IReadOnlyList<AzDoSprint>>> GetSprintsAsync(string organization, string project, string? team, CancellationToken cancellationToken) =>
+        Task.FromResult<AzDoResult<IReadOnlyList<AzDoSprint>>>(new(AzDoResultStatus.Succeeded, []));
 }

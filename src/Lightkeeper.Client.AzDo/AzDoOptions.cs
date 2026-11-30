@@ -7,7 +7,7 @@ public sealed class AzDoOptions
 {
     public const string SectionName = "AzDo";
 
-    /// <summary>Needs the <c>Code (Read)</c> scope in every organization Lightkeeper lists pull requests for. Never logged.</summary>
+    /// <summary>Needs the <c>Code (Read)</c> scope in every organization Lightkeeper lists pull requests for, and <c>Work Items (Read)</c> where it reads sprints. Never logged.</summary>
     public string? PersonalAccessToken { get; set; }
 
     [Range(typeof(TimeSpan), "00:00:01", "00:02:00")]
