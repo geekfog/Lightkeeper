@@ -19,8 +19,11 @@ public static class ActivePullRequestListCard
     /// <summary>In place of the date and age of the pull request being announced, which has just become ready for review.</summary>
     public const string Now = "Now";
 
-    /// <summary>A text check mark (the variation selector stops it rendering as a fixed-color emoji), colored by <see cref="CommentsLine"/>.</summary>
-    public const string CommentsMarker = "\u2714\uFE0E";
+    /// <summary>A text check mark when every comment thread is resolved (the variation selector stops it rendering as a fixed-color emoji), colored by <see cref="CommentsLine"/>.</summary>
+    public const string ResolvedCommentsMarker = "\u2714\uFE0E";
+
+    /// <summary>A text X when any comment thread is unresolved, in the same text form as <see cref="ResolvedCommentsMarker"/>.</summary>
+    public const string UnresolvedCommentsMarker = "\u2718\uFE0E";
 
     /// <summary>In front of the pull request being announced.</summary>
     public const string AnnouncedMarker = "⭐";
@@ -154,16 +157,21 @@ public static class ActivePullRequestListCard
     private static AdaptiveOpenUrlAction ReviewButton(AzDoPullRequest pr) => new(ReviewButtonName, pr.WebUrl.AbsoluteUri);
 
     /// <summary>
-    /// Resolved out of total comment threads, such as <c>✔ 2/2 comments resolved</c>, green when all are resolved and red otherwise, then
+    /// Resolved out of total comment threads, such as <c>✔ 2/2 comments resolved</c> in green when all are resolved, or <c>✘ 1/3 comments resolved</c> in red otherwise, then
     /// <see cref="ConflictsText"/> in red when the pull request has merge conflicts; null when there is neither.
     /// </summary>
     /// <param name="count">Null or zero total shows no comment count.</param>
     internal static AdaptiveColumnSet? CommentsLine(AzDoCommentCount? count, bool hasConflicts)
     {
-        var comments = count is { Total: > 0 }
-            ? Value(string.Create(CultureInfo.InvariantCulture, $"{CommentsMarker} {count.Resolved}/{count.Total}{CommentsSuffix}"),
-                count.Resolved == count.Total ? CardStyle.Success.TextColor : AlertColor)
-            : null;
+        AdaptiveTextRun? comments = null;
+        if (count is { Total: > 0 })
+        {
+            var allResolved = count.Resolved == count.Total;
+            var marker = allResolved ? ResolvedCommentsMarker : UnresolvedCommentsMarker;
+            comments = Value(string.Create(CultureInfo.InvariantCulture, $"{marker} {count.Resolved}/{count.Total}{CommentsSuffix}"),
+                allResolved ? CardStyle.Success.TextColor : AlertColor);
+        }
+
         List<AdaptiveTextRun> runs = [.. Interleave(ItemSeparator, comments, hasConflicts ? Value(ConflictsText, AlertColor) : null)];
         return runs.Count == 0 ? null : Line(runs);
     }

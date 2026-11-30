@@ -68,7 +68,7 @@ public sealed class ActivePullRequestListCardTests
             [("🧑 Jamal Hartnett", CardStyle.PersonColor), (" ", Subtle), ($"📅 {CardStyle.LocalDate(created)}", date), (" (", Subtle), ("19d", overdue), (") ", Subtle),
              ("🌿 Fabrikam", repository), (" · ", Subtle), ("feature", repository), (" → ", Subtle), ("main", repository)],
             Colors(details[1]));
-        Assert.Equal(ActivePullRequestListCard.CommentsMarker + " 1/1" + ActivePullRequestListCard.CommentsSuffix, RichText(details[2]));
+        Assert.Equal(ActivePullRequestListCard.ResolvedCommentsMarker + " 1/1" + ActivePullRequestListCard.CommentsSuffix, RichText(details[2]));
         Assert.Equal(
             [(ActivePullRequestListCard.RequiredReviewersPrefix, Subtle), ("✅ Code Reviewers", null), (" (", Subtle), ("Ana Diaz", null), (")", Subtle)],
             Colors(details[3]));
@@ -226,13 +226,13 @@ public sealed class ActivePullRequestListCardTests
     }
 
     [Theory]
-    [InlineData(1, 3, " 1/3", "attention")]
-    [InlineData(2, 2, " 2/2", "good")]
-    public void Comments_show_resolved_of_total_with_a_green_check_when_all_are_resolved_and_red_otherwise(int resolved, int total, string expected, string? color)
+    [InlineData(1, 3, ActivePullRequestListCard.UnresolvedCommentsMarker, " 1/3", "attention")]
+    [InlineData(2, 2, ActivePullRequestListCard.ResolvedCommentsMarker, " 2/2", "good")]
+    public void Comments_show_resolved_of_total_with_a_green_check_when_all_are_resolved_and_a_red_x_otherwise(int resolved, int total, string marker, string expected, string? color)
     {
         var run = Assert.Single(Inlines(ActivePullRequestListCard.CommentsLine(new AzDoCommentCount(resolved, total), hasConflicts: false)!));
 
-        Assert.Equal(ActivePullRequestListCard.CommentsMarker + expected + ActivePullRequestListCard.CommentsSuffix, run.Text);
+        Assert.Equal(marker + expected + ActivePullRequestListCard.CommentsSuffix, run.Text);
         Assert.Equal(color, run.Color);
     }
 
@@ -242,7 +242,7 @@ public sealed class ActivePullRequestListCardTests
         var withComments = Inlines(ActivePullRequestListCard.CommentsLine(new AzDoCommentCount(2, 2), hasConflicts: true)!);
         var alone = Assert.Single(Inlines(ActivePullRequestListCard.CommentsLine(null, hasConflicts: true)!));
 
-        Assert.Equal($"{ActivePullRequestListCard.CommentsMarker} 2/2{ActivePullRequestListCard.CommentsSuffix} · {ActivePullRequestListCard.ConflictsText}", string.Concat(withComments.Select(r => r.Text)));
+        Assert.Equal($"{ActivePullRequestListCard.ResolvedCommentsMarker} 2/2{ActivePullRequestListCard.CommentsSuffix} · {ActivePullRequestListCard.ConflictsText}", string.Concat(withComments.Select(r => r.Text)));
         Assert.Equal((ActivePullRequestListCard.ConflictsText, CardStyle.Failure.TextColor), (withComments[^1].Text, withComments[^1].Color));
         Assert.Equal((ActivePullRequestListCard.ConflictsText, CardStyle.Failure.TextColor), (alone.Text, alone.Color));
     }
