@@ -65,7 +65,9 @@ stages:
                       Write-Host "##vso[task.setvariable variable=o_ResourceGroupName]$($v_Outputs.o_ResourceGroupName.value)"
                       Write-Host "##vso[task.setvariable variable=o_FunctionAppName]$($v_Outputs.o_FunctionAppName.value)"
                       Write-Host "Key Vault: $($v_Outputs.o_KeyVaultName.value)"
-                      Write-Host "Function endpoint: https://$($v_Outputs.o_FunctionAppHostName.value)/api/service-hooks/azure-devops"
+                      $v_FunctionBaseUrl = "https://$($v_Outputs.o_FunctionAppHostName.value)/api"
+                      Write-Host "Function endpoint: $v_FunctionBaseUrl/service-hooks/azure-devops"
+                      Write-Host "Report endpoint: $v_FunctionBaseUrl/reports/completed-pull-requests"
                   env:
                     LIGHTKEEPER_TEAMS_WORKFLOW_FALLBACK_URL: $(a_TeamsWorkflowFallbackWebhookUrl)
 

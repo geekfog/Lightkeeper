@@ -474,7 +474,7 @@ az role assignment create --assignee-object-id $principal --assignee-principal-t
 
 ## <a id="hosted-deploy">Deploy</a>
 
-Push to `main`, or run the pipeline by hand. The **Deploy infrastructure** step ends with `Key Vault: <base>kv` and `Function endpoint: https://<app-host-name>/api/service-hooks/azure-devops`. A setting changed in the portal lasts only until the next release, since each release rewrites the Function App's full app-settings list from [resources.bicep](infra/resources.bicep).
+Push to `main`, or run the pipeline by hand. The **Deploy infrastructure** step ends with `Key Vault: <base>kv`, `Function endpoint: https://<app-host-name>/api/service-hooks/azure-devops`, and `Report endpoint: https://<app-host-name>/api/reports/completed-pull-requests`, where <a id="app-host-name">`<app-host-name>`</a> is `<base>fcn.azurewebsites.net` (see [resource names](#naming)). A setting changed in the portal lasts only until the next release, since each release rewrites the Function App's full app-settings list from [resources.bicep](infra/resources.bicep).
 
 ## <a id="hosted-verify">Verify and connect Azure DevOps</a>
 
@@ -582,6 +582,7 @@ Any setting can come from the app's Key Vault instead: a secret named `TeamsWork
 
 - A new report gives Power BI every pull request completed in a project during a chosen period, with each reviewer's vote, so it can chart who approves the most pull requests.
 - The report is protected by its own access key, separate from the one Azure DevOps uses to send events.
+- The release log shows the report's web address next to the service hook's.
 
 ### v01.01 — 2026-11-25
 
