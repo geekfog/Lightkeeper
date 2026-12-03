@@ -29,8 +29,8 @@ public sealed class AnyEventCardFormatterTests
 
         var header = Assert.IsType<AdaptiveContainer>(card.Body[0]);
         Assert.Equal(["📋 Bug #5 (Some great new idea!) updated by Jamal Hartnett.", "workitem.updated"], header.Items.Cast<AdaptiveTextBlock>().Select(t => t.Text));
-        Assert.Equal(new AdaptiveFact(AnyEventCardFormatter.ProjectFactName, "Fabrikam-Fiber-Git"), Assert.Single(Assert.IsType<AdaptiveFactSet>(card.Body[1]).Facts));
-        Assert.StartsWith("[Bug #5]", Assert.IsType<AdaptiveTextBlock>(card.Body[2]).Text);
+        Assert.Equal((CardStyle.ProjectFact.Label, "Fabrikam-Fiber-Git", (string?)null), Assert.Single(FactRows.Read(card.Body[1])));
+        Assert.StartsWith("[Bug #5]", Assert.Single(DetailBlocks.Read(card.Body[2])).Text);
         Assert.Equal(new AdaptiveOpenUrlAction(AnyEventCardFormatter.OpenLinkName, "https://dev.azure.com/fabrikam/web/wi.aspx?id=5"), Assert.Single(card.Actions));
         Assert.Equal("Fabrikam-Fiber-Git", result.Facts!.Project);
         Assert.Equal(RulePattern.RootFolder, result.Facts.Folder);

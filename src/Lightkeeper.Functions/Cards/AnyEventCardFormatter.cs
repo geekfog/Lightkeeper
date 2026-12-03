@@ -13,7 +13,6 @@ public sealed class AnyEventCardFormatter : IServiceHookCardFormatter
     /// <summary>The <see cref="EventType"/> the notifier falls back to when no formatter is registered for an event.</summary>
     public const string AnyEventType = "*";
 
-    public const string ProjectFactName = "📁 Project";
     public const string OpenLinkName = "Open in Azure DevOps";
 
     private const int MaxDetailsChars = 1_500;
@@ -48,7 +47,7 @@ public sealed class AnyEventCardFormatter : IServiceHookCardFormatter
             eventType.StartsWith(WorkItemEventPrefix, StringComparison.OrdinalIgnoreCase) ? CardStyle.WorkItem : CardStyle.Info,
             title,
             eventType,
-            [(ProjectFactName, project)],
+            [(CardStyle.ProjectFact, project)],
             [(OpenLinkName, CardStyle.HttpsLink([.. LinkPaths.Select(path => Find(resource, path))]))],
             details == title ? null : details);
 

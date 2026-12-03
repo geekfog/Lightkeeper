@@ -12,30 +12,39 @@ namespace Lightkeeper.Functions.Cards;
 public static class ActivePullRequestListCard
 {
     public const string ReviewButtonName = "Review PR";
-    public const string ApprovedMarker = "✅";
-    public const string ReadyMarker = "📅";
-    public const string RepositoryMarker = "🌿";
+
+    /// <summary>In front of a required reviewer who approved.</summary>
+    public const string ApprovedMarker = CardSymbols.Check;
+
+    /// <summary>In front of a required reviewer yet to approve.</summary>
+    public const string PendingMarker = CardSymbols.Pending;
+
+    /// <summary>In front of the date the pull request became ready for review.</summary>
+    public const string ReadyMarker = CardSymbols.Calendar;
+
+    /// <summary>In front of the repository and branches.</summary>
+    public const string RepositoryMarker = CardSymbols.Branch;
 
     /// <summary>In place of the date and age of the pull request being announced, which has just become ready for review.</summary>
     public const string Now = "Now";
 
-    /// <summary>A text check mark when every comment thread is resolved (the variation selector stops it rendering as a fixed-color emoji), colored by <see cref="CommentsLine"/>.</summary>
-    public const string ResolvedCommentsMarker = "\u2714\uFE0E";
+    /// <summary>When every comment thread is resolved, colored by <see cref="CommentsLine"/>.</summary>
+    public const string ResolvedCommentsMarker = CardSymbols.Check;
 
-    /// <summary>A text X when any comment thread is unresolved, in the same text form as <see cref="ResolvedCommentsMarker"/>.</summary>
-    public const string UnresolvedCommentsMarker = "\u2718\uFE0E";
+    /// <summary>When any comment thread is unresolved, colored by <see cref="CommentsLine"/>.</summary>
+    public const string UnresolvedCommentsMarker = CardSymbols.Cross;
 
-    /// <summary>In front of the pull request being announced.</summary>
-    public const string AnnouncedMarker = "⭐";
+    /// <summary>In front of the pull request being announced, alone: it has no <see cref="StatusMarker"/>.</summary>
+    public const string AnnouncedMarker = CardSymbols.Star;
 
     /// <summary>In front of a pull request every required reviewer approved, so it only needs completing.</summary>
-    public const string CompletionMarker = "🏁";
+    public const string CompletionMarker = CardSymbols.Flag;
 
     /// <summary>In front of an overdue pull request (see <see cref="OverdueAfterBusinessDays"/>) that still needs an approval.</summary>
-    public const string OverdueMarker = "🙈";
+    public const string OverdueMarker = CardSymbols.Warning;
 
     /// <summary>In front of any other pull request that still needs an approval, other than the one being announced.</summary>
-    public const string NeedsApprovalMarker = "🔍";
+    public const string NeedsApprovalMarker = CardSymbols.Search;
 
     /// <summary>A pull request waiting more than this many business days (Monday to Friday) shows its age in red.</summary>
     public const int OverdueAfterBusinessDays = 2;
@@ -81,9 +90,6 @@ public static class ActivePullRequestListCard
     /// <summary>Unresolved comments, merge conflicts, and an overdue age.</summary>
     private static readonly string AlertColor = CardStyle.Failure.TextColor;
 
-    /// <summary>Adaptive Card colors matching the <see cref="ReadyMarker"/> and <see cref="RepositoryMarker"/> emoji.</summary>
-    private static readonly string ReadyColor = CardStyle.Review.TextColor;
-    private static readonly string RepositoryColor = CardStyle.Success.TextColor;
 
     /// <summary>Active pull requests worth reviewing, newest <see cref="ReadySince"/> first: drafts are left out.</summary>
     /// <param name="announcedAt">When each pull request was announced, by ID.</param>
@@ -136,7 +142,7 @@ public static class ActivePullRequestListCard
             List<AdaptiveElement> body =
             [
                 CardStyle.Header(CardStyle.Review, title, subtitle, links: links),
-                .. rows.Select(pr => Block(pr, comments.GetValueOrDefault(pr.Id), ReadySince(pr, announcedAt), pr == announced, now)),
+                .. rows.Select((pr, row) => Block(pr, comments.GetValueOrDefault(pr.Id), ReadySince(pr, announcedAt), pr == announced, now, isFirst: row == 0)),
             ];
             if (index == pages.Count - 1 && reviewable.Count > shown.Count)
             {
@@ -177,13 +183,13 @@ public static class ActivePullRequestListCard
     }
 
     /// <summary>
-    /// Such as <c>✅ Code Reviewers (Jamal Hartnett)</c> for a group a member approved for, or <c>Jamal Hartnett</c> for a user yet to approve;
-    /// the names in the default color and the parentheses and commas subtle.
+    /// Such as <c>✔ Code Reviewers (Jamal Hartnett)</c> for a group a member approved for, or <c>◷ Jamal Hartnett</c> for a user yet to approve;
+    /// approved names in the default color, and pending names, parentheses, and commas subtle like the <see cref="RequiredReviewersPrefix"/> label.
     /// </summary>
     internal static IReadOnlyList<AdaptiveTextRun> Reviewer(AzDoReviewer reviewer)
     {
         var name = reviewer.IsGroup ? reviewer.Name[(reviewer.Name.LastIndexOf(GroupScopeSeparator) + 1)..] : reviewer.Name;
-        if (!reviewer.Approved) return [Value(name)];
+        if (!reviewer.Approved) return [Punctuation($"{PendingMarker} {name}")];
 
         var approved = Value($"{ApprovedMarker} {name}");
         if (reviewer.ApprovedBy.Count == 0) return [approved];
@@ -242,28 +248,29 @@ public static class ActivePullRequestListCard
     internal static bool IsApproved(AzDoPullRequest pr) => pr.RequiredReviewers.Count > 0 && pr.RequiredReviewers.All(r => r.Approved);
 
     /// <summary>
-    /// What the pull request is waiting for: <see cref="CompletionMarker"/> when approved; otherwise <see cref="OverdueMarker"/> when overdue,
-    /// <see cref="NeedsApprovalMarker"/> when not, and nothing for the one being announced, which <see cref="AnnouncedMarker"/> already marks.
+    /// What the pull request is waiting for: nothing for the one being announced, which <see cref="AnnouncedMarker"/> alone marks; otherwise
+    /// <see cref="CompletionMarker"/> when approved, <see cref="OverdueMarker"/> when overdue, and <see cref="NeedsApprovalMarker"/> when not.
     /// </summary>
     /// <param name="age">Null when not measured, as for the one being announced.</param>
     internal static string? StatusMarker(AzDoPullRequest pr, bool isAnnounced, Age? age) =>
-        IsApproved(pr) ? CompletionMarker
-        : isAnnounced ? null
+        isAnnounced ? null
+        : IsApproved(pr) ? CompletionMarker
         : age is { IsOverdue: true } ? OverdueMarker
         : NeedsApprovalMarker;
 
     private static bool IsAnnounced(AzDoPullRequest pr, string? reference) => PullRequestCardFormatter.Reference(pr.Id) == reference;
 
     /// <summary>
-    /// One pull request, prefixed by <see cref="AnnouncedMarker"/> when it is the one being announced and its <see cref="StatusMarker"/>: its number and linked
+    /// One pull request, prefixed by <see cref="AnnouncedMarker"/> when it is the one being announced, otherwise its <see cref="StatusMarker"/>: its number and linked
     /// title across the full width; under it, author, the date it became ready for review (each viewer's own time zone) and age, repository, and branches,
     /// then its comment count and merge conflicts, and required reviewers, when it has any, with a <see cref="ReviewButtonName"/> button to their right.
     /// </summary>
-    private static AdaptiveContainer Block(AzDoPullRequest pr, AzDoCommentCount? comments, DateTimeOffset? readySince, bool isAnnounced, DateTimeOffset now)
+    /// <param name="isFirst">The first block on a card has no separator line above it, since the header already sets it apart.</param>
+    private static AdaptiveContainer Block(AzDoPullRequest pr, AzDoCommentCount? comments, DateTimeOffset? readySince, bool isAnnounced, DateTimeOffset now, bool isFirst)
     {
         Age? age = !isAnnounced && readySince is { } ready ? AgeOf(ready, now) : null;
-        var markers = string.Join(Space, new[] { isAnnounced ? AnnouncedMarker : null, StatusMarker(pr, isAnnounced, age) }.Where(m => m is not null));
-        var title = new AdaptiveTextBlock($"{markers} **{PullRequestCardFormatter.Reference(pr.Id)}** [{LinkText(ShownTitle(pr))}]({pr.WebUrl.AbsoluteUri})");
+        var marker = StatusMarker(pr, isAnnounced, age) ?? AnnouncedMarker;
+        var title = new AdaptiveTextBlock($"{marker} **{PullRequestCardFormatter.Reference(pr.Id)}** [{LinkText(ShownTitle(pr))}]({pr.WebUrl.AbsoluteUri})");
         List<AdaptiveElement> details = [FactsLine(pr, readySince, isAnnounced, age)];
         if (CommentsLine(comments, pr.HasConflicts) is { } commentLine) details.Add(commentLine);
         if (pr.RequiredReviewers.Count > 0) details.Add(RequiredReviewersLine(pr.RequiredReviewers));
@@ -274,13 +281,13 @@ public static class ActivePullRequestListCard
         };
         return new AdaptiveContainer([title, new AdaptiveColumnSet([new AdaptiveColumn(details, AdaptiveColumn.Stretch), review]) { Spacing = "None" }])
         {
-            Separator = true,
+            Separator = isFirst ? null : true,
         };
     }
 
     /// <summary>
-    /// One wrapping line, such as <c>🧑 Josh Jung 📅 Fri, Apr 24, 2026 (7M) 🌿 repo · source → target</c>: the author in <see cref="CardStyle.PersonColor"/>,
-    /// the date and age in <see cref="ReadyColor"/> (the age in red when overdue), the repository and branches in <see cref="RepositoryColor"/>, and the dot,
+    /// One wrapping line, such as <c>👤 Josh Jung 📅 Fri, Apr 24, 2026 (7M) ⎇ repo · source → target</c>: the author in <see cref="CardStyle.PersonColor"/>,
+    /// the date and age in <see cref="CardStyle.TimeColor"/> (the age in red when overdue), the repository and branches in <see cref="CardStyle.RepositoryColor"/>, and the dot,
     /// parentheses, and arrow subtle. Only spaces separate the author, date, and repository, since their colors already set them apart.
     /// The pull request being announced shows <c>📅 Now</c> with no age; one ready since earlier the same day shows its date with no age.
     /// </summary>
@@ -288,19 +295,19 @@ public static class ActivePullRequestListCard
     private static AdaptiveColumnSet FactsLine(AzDoPullRequest pr, DateTimeOffset? readySince, bool isAnnounced, Age? age)
     {
         var when = isAnnounced ? Now : readySince is { } date ? CardStyle.LocalDate(date) : null;
-        List<AdaptiveTextRun> ready = when is null ? [] : [Value($"{ReadyMarker} {when}", ReadyColor)];
+        List<AdaptiveTextRun> ready = when is null ? [] : [Value($"{ReadyMarker} {when}", CardStyle.TimeColor)];
         if (age is { TotalDays: > 0 } shownAge)
         {
-            ready.AddRange([Punctuation(Space + OpenParenthesis), Value(shownAge.ToString(), shownAge.IsOverdue ? AlertColor : ReadyColor), Punctuation(CloseParenthesis)]);
+            ready.AddRange([Punctuation(Space + OpenParenthesis), Value(shownAge.ToString(), shownAge.IsOverdue ? AlertColor : CardStyle.TimeColor), Punctuation(CloseParenthesis)]);
         }
 
         IReadOnlyList<AdaptiveTextRun> branches =
-            [.. Interleave(BranchArrow, new[] { pr.SourceRefName, pr.TargetRefName }.OfType<string>().Select(b => Value(AzDoRefs.BranchName(b), RepositoryColor)))];
+            [.. Interleave(BranchArrow, new[] { pr.SourceRefName, pr.TargetRefName }.OfType<string>().Select(b => Value(AzDoRefs.BranchName(b), CardStyle.RepositoryColor)))];
         return Line(Interleave(
             Space,
-            pr.Author is { } author ? [Value($"{CardStyle.PersonMarker} {author}", CardStyle.PersonColor)] : [],
+            pr.Author is { } author ? [Value($"{CardSymbols.Person} {author}", CardStyle.PersonColor)] : [],
             ready,
-            [.. Interleave(ItemSeparator, [Value($"{RepositoryMarker} {pr.Repository}", RepositoryColor)], branches)]));
+            [.. Interleave(ItemSeparator, [Value($"{RepositoryMarker} {pr.Repository}", CardStyle.RepositoryColor)], branches)]));
     }
 
     /// <summary>A value in <paramref name="color"/>, or the default color when null.</summary>

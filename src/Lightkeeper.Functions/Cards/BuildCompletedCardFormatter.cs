@@ -11,13 +11,13 @@ public sealed class BuildCompletedCardFormatter : IServiceHookCardFormatter
 {
     public static class FactNames
     {
-        public const string Project = "📁 Project";
-        public const string Branch = "🌿 Branch";
-        public const string Repository = "📦 Repository";
-        public const string RequestedFor = $"{CardStyle.PersonMarker} Requested for";
-        public const string Reason = "⚡ Reason";
-        public const string Duration = "⏱️ Duration";
-        public const string Finished = "🏁 Finished";
+        public static readonly CardFact Project = CardStyle.ProjectFact;
+        public static readonly CardFact Branch = new(CardSymbols.Branch, "Branch", CardStyle.RepositoryColor);
+        public static readonly CardFact Repository = new(CardSymbols.Repository, "Repository", CardStyle.TextColors.Blue);
+        public static readonly CardFact RequestedFor = new(CardSymbols.Person, "Requested for", CardStyle.PersonColor);
+        public static readonly CardFact Reason = new(CardSymbols.Reason, "Reason", IsSubtle: true);
+        public static readonly CardFact Duration = new(CardSymbols.Duration, "Duration", CardStyle.TextColors.Green);
+        public static readonly CardFact Finished = new(CardSymbols.Flag, "Finished");
     }
 
     public static class LinkNames
@@ -74,7 +74,7 @@ public sealed class BuildCompletedCardFormatter : IServiceHookCardFormatter
                 (LinkNames.Build, buildLink),
                 (LinkNames.Pipeline, PipelineLink(buildLink, build.Definition?.Id)),
             ],
-            when: (FactNames.Finished, build.FinishTime),
+            when: (FactNames.Finished.Label, build.FinishTime),
             factColumns: FactColumns,
             linksInHeader: true);
 

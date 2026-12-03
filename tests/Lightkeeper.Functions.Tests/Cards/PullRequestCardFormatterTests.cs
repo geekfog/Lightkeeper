@@ -20,18 +20,19 @@ public sealed class PullRequestCardFormatterTests
         var header = Assert.IsType<AdaptiveContainer>(card.Body[0]);
         Assert.Equal(CardStyle.Review.ContainerStyle, header.Style);
         Assert.Equal(
-            ["👀 my first pull request", "Ready for review · Fabrikam · mytopic → main", "🗓️ Created {{DATE(2024-06-17T11:22:33Z, SHORT)}} {{TIME(2024-06-17T11:22:33Z)}}"],
+            [$"{CardStyle.Review.Emoji} my first pull request", "Ready for review · Fabrikam · mytopic → main", Facts.Created.Label + " {{DATE(2024-06-17T11:22:33Z, SHORT)}} {{TIME(2024-06-17T11:22:33Z)}}"],
             header.Items.Cast<AdaptiveTextBlock>().Select(t => t.Text));
         Assert.Equal(
-            new Dictionary<string, string>
+            new Dictionary<string, (string Value, string? Color)>
             {
-                [Facts.Project] = "Fabrikam",
-                [Facts.PullRequest] = "!1",
-                [Facts.Author] = "Jamal Hartnett",
-                [Facts.Reviewers] = @"[Mobile]\Mobile Team",
+                [Facts.Project.Label] = ("Fabrikam", null),
+                [Facts.PullRequest.Label] = ("!1", FactRows.Subtle),
+                [Facts.Author.Label] = ("Jamal Hartnett", CardStyle.TextColors.Blue),
+                [Facts.Reviewers.Label] = (@"[Mobile]\Mobile Team", CardStyle.TextColors.Amber),
             },
-            Assert.IsType<AdaptiveFactSet>(card.Body[1]).Facts.ToDictionary(f => f.Title, f => f.Value));
-        Assert.Equal("- test2", Assert.IsType<AdaptiveTextBlock>(card.Body[2]).Text);
+            FactRows.ByLabel(card.Body[1]));
+        Assert.Equal([2, 2], Assert.IsType<AdaptiveColumnSet>(card.Body[1]).Columns.Select(column => column.Items.Count));
+        Assert.Equal([("- test2", true)], DetailBlocks.Read(card.Body[2]));
         Assert.Equal(
             new AdaptiveOpenUrlAction(PullRequestCardFormatter.ReviewLinkName, "https://dev.azure.com/fabrikam/DefaultCollection/_git/Fabrikam/pullrequest/1"),
             Assert.Single(card.Actions));
@@ -105,6 +106,16 @@ public sealed class PullRequestCardFormatterTests
     [InlineData(" \r\n ", 10, null)]
     public void Markdown_excerpt_keeps_lines_bolds_headings_and_cuts_on_line_boundaries(string text, int max, string? expected) =>
         Assert.Equal(expected, CardStyle.MarkdownExcerpt(text, max));
+
+    [Fact]
+    public void Details_keep_bold_lines_as_labels_and_make_the_text_between_subtle()
+    {
+        var card = CardStyle.Card(CardStyle.Review, "title", "subtitle", [], [], "**Issue**\n\nUploading **two** fails.\n\n**Fix**\n- Send it\n- Decode it");
+
+        Assert.Equal(
+            [("**Issue**", false), ("Uploading **two** fails.", true), ("**Fix**", false), ("- Send it\n- Decode it", true)],
+            DetailBlocks.Read(card.Body[2]));
+    }
 
     private static ServiceHookEvent WithResource(Action<JsonObject> change)
     {

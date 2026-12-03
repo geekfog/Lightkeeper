@@ -14,11 +14,14 @@ public sealed class PullRequestCardFormatter(string eventType) : IServiceHookCar
 {
     public static class FactNames
     {
-        public const string Project = "📁 Project";
-        public const string PullRequest = "🔢 Pull request";
-        public const string Author = $"{CardStyle.PersonMarker} Author";
-        public const string Reviewers = "👥 Reviewers";
-        public const string Created = "🗓️ Created";
+        public static readonly CardFact Project = CardStyle.ProjectFact;
+        public static readonly CardFact PullRequest = new(CardSymbols.Number, "Pull request", IsSubtle: true);
+
+        /// <summary>Blue, like the build card's Repository.</summary>
+        public static readonly CardFact Author = new(CardSymbols.Person, "Author", CardStyle.TextColors.Blue);
+
+        public static readonly CardFact Reviewers = new(CardSymbols.People, "Reviewers", CardStyle.PersonColor);
+        public static readonly CardFact Created = new(CardSymbols.Calendar, "Created", CardStyle.TimeColor);
     }
 
     public const string ReadyForReview = "Ready for review";
@@ -27,6 +30,10 @@ public sealed class PullRequestCardFormatter(string eventType) : IServiceHookCar
     public const string RequiredReviewerSuffix = " (required)";
 
     private const int MaxDescriptionChars = 600;
+
+    /// <summary>Project and number beside author and reviewers, so the facts do not leave the right half of the card empty.</summary>
+    private const int FactColumns = 2;
+
     private const string ReferencePrefix = "!";
     private const string SubtitleSeparator = " · ";
     private const string BranchArrow = " → ";
@@ -88,7 +95,8 @@ public sealed class PullRequestCardFormatter(string eventType) : IServiceHookCar
             ],
             [(ReviewLinkName, CardStyle.HttpsLink(pr.Links?.Web?.Href, WebLink(pr.Repository?.RemoteUrl, id)))],
             CardStyle.MarkdownExcerpt(pr.Description, MaxDescriptionChars),
-            (FactNames.Created, pr.CreationDate));
+            (FactNames.Created.Label, pr.CreationDate),
+            FactColumns);
 
         return CardFormatResult.Success(card, facts, AnnounceOnceKey(pr.Repository?.Id ?? repository, pr.PullRequestId!.Value));
     }

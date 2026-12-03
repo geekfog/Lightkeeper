@@ -272,7 +272,7 @@ public sealed class ServiceHookNotifierTests
         Assert.Equal(["!1", "!2", "!3"], blocks.Select(b => ((AdaptiveTextBlock)b.Items[0]).Text.Split("**")[1]));
         var factsLine = (AdaptiveColumnSet)((AdaptiveColumnSet)blocks[1].Items[1]).Columns[0].Items[0];
         var facts = ((AdaptiveRichTextBlock)factsLine.Columns[1].Items[0]).Inlines;
-        Assert.StartsWith($"🧑 Jamal Hartnett 📅 {CardStyle.LocalDate(published)}", string.Concat(facts.Select(r => r.Text)), StringComparison.Ordinal);
+        Assert.StartsWith($"{CardSymbols.Person} Jamal Hartnett {ActivePullRequestListCard.ReadyMarker} {CardStyle.LocalDate(published)}", string.Concat(facts.Select(r => r.Text)), StringComparison.Ordinal);
     }
 
     [Fact]

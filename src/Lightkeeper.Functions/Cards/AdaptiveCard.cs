@@ -30,7 +30,6 @@ public sealed record AdaptiveTeamsOptions(string Width);
 [JsonPolymorphic(TypeDiscriminatorPropertyName = "type")]
 [JsonDerivedType(typeof(AdaptiveTextBlock), "TextBlock")]
 [JsonDerivedType(typeof(AdaptiveContainer), "Container")]
-[JsonDerivedType(typeof(AdaptiveFactSet), "FactSet")]
 [JsonDerivedType(typeof(AdaptiveColumnSet), "ColumnSet")]
 [JsonDerivedType(typeof(AdaptiveActionSet), "ActionSet")]
 [JsonDerivedType(typeof(AdaptiveRichTextBlock), "RichTextBlock")]
@@ -64,7 +63,7 @@ public sealed record AdaptiveColumnSet(IReadOnlyList<AdaptiveColumn> Columns) : 
     public string? HorizontalAlignment { get; init; }
 }
 
-/// <param name="Width"><c>auto</c> fits the content; <c>stretch</c> takes the remaining width.</param>
+/// <param name="Width"><c>auto</c> fits the content; <c>stretch</c> takes the remaining width; a pixel width such as <c>18px</c> is exact.</param>
 public sealed record AdaptiveColumn(IReadOnlyList<AdaptiveElement> Items, string Width)
 {
     public const string Auto = "auto";
@@ -95,13 +94,6 @@ public sealed record AdaptiveActionSet(IReadOnlyList<AdaptiveOpenUrlAction> Acti
 
 /// <param name="FillMode"><c>repeat</c> tiles the image, so a one-pixel image fills any size.</param>
 public sealed record AdaptiveBackgroundImage(string Url, string FillMode = "repeat");
-
-public sealed record AdaptiveFactSet(IReadOnlyList<AdaptiveFact> Facts) : AdaptiveElement
-{
-    public bool? Separator { get; init; }
-}
-
-public sealed record AdaptiveFact(string Title, string Value);
 
 public sealed record AdaptiveOpenUrlAction(string Title, string Url)
 {

@@ -21,21 +21,21 @@ public sealed class BuildCompletedCardFormatterTests
         var (header, headerText, facts, buttons) = Parts(card);
         Assert.Equal(CardStyle.Success.ContainerStyle, header.Style);
         Assert.Equal(
-            ["✅ Build succeeded", "MainRepo (1) · 20241202.1", "🏁 Finished {{DATE(2024-12-02T12:21:08Z, SHORT)}} {{TIME(2024-12-02T12:21:08Z)}}"],
+            ["✅ Build succeeded", "MainRepo (1) · 20241202.1", Facts.Finished.Label + " {{DATE(2024-12-02T12:21:08Z, SHORT)}} {{TIME(2024-12-02T12:21:08Z)}}"],
             headerText.Select(t => t.Text));
         Assert.Equal("Build succeeded: MainRepo (1) · 20241202.1", card.FallbackText);
         Assert.Equal(
-            new Dictionary<string, string>
+            new Dictionary<string, (string Value, string? Color)>
             {
-                [Facts.Project] = "FabrikamFiberChat",
-                [Facts.Branch] = "main",
-                [Facts.Repository] = "MainRepo",
-                [Facts.RequestedFor] = "Fabrikam Fiber",
-                [Facts.Reason] = "Manual",
-                [Facts.Duration] = "2m 11s",
+                [Facts.Project.Label] = ("FabrikamFiberChat", null),
+                [Facts.Branch.Label] = ("main", CardStyle.TextColors.Green),
+                [Facts.Repository.Label] = ("MainRepo", CardStyle.TextColors.Blue),
+                [Facts.RequestedFor.Label] = ("Fabrikam Fiber", CardStyle.TextColors.Amber),
+                [Facts.Reason.Label] = ("Manual", FactRows.Subtle),
+                [Facts.Duration.Label] = ("2m 11s", CardStyle.TextColors.Green),
             },
-            facts.ToDictionary(f => f.Title, f => f.Value));
-        Assert.Equal([3, 3], Assert.IsType<AdaptiveColumnSet>(card.Body[1]).Columns.Select(c => Assert.IsType<AdaptiveFactSet>(Assert.Single(c.Items)).Facts.Count));
+            facts.ToDictionary(f => f.Label, f => (f.Value, f.Color)));
+        Assert.Equal([3, 3], Assert.IsType<AdaptiveColumnSet>(card.Body[1]).Columns.Select(c => c.Items.Count));
         Assert.Empty(card.Actions);
         Assert.Equal(
             [
@@ -51,7 +51,7 @@ public sealed class BuildCompletedCardFormatterTests
         var card = _formatter.Format(Samples.ReadEvent(Samples.BuildCompletedMinimal)).Card!;
 
         var (_, _, facts, buttons) = Parts(card);
-        Assert.Equal([Facts.Project], facts.Select(f => f.Title));
+        Assert.Equal([Facts.Project.Label], facts.Select(f => f.Label));
         var action = Assert.Single(buttons);
         Assert.Equal(Links.Build, action.Title);
         Assert.StartsWith("https://dev.azure.com/FabrikamFiber/web/build.aspx", action.Url);
@@ -115,18 +115,13 @@ public sealed class BuildCompletedCardFormatterTests
     public void Reason_uses_display_name_when_known(string reason, string expected) => Assert.Equal(expected, CardStyle.BuildReason(reason));
 
     /// <summary>The header, its text, every fact in column order, and the buttons stacked at the header's right, each alone in a right-aligned row.</summary>
-    private static (AdaptiveContainer Header, IReadOnlyList<AdaptiveTextBlock> HeaderText, IReadOnlyList<AdaptiveFact> Facts, IReadOnlyList<AdaptiveOpenUrlAction> Buttons) Parts(AdaptiveCard card)
+    private static (AdaptiveContainer Header, IReadOnlyList<AdaptiveTextBlock> HeaderText, IReadOnlyList<(string Label, string Value, string? Color)> Facts, IReadOnlyList<AdaptiveOpenUrlAction> Buttons) Parts(AdaptiveCard card)
     {
         var header = Assert.IsType<AdaptiveContainer>(card.Body[0]);
         var (headerText, buttons) = header.Items is [AdaptiveColumnSet { Columns: [var text, var side] }]
             ? (text.Items, side.Items.Select(RowButton).ToList())
             : (header.Items, []);
-        var facts = card.Body[1] switch
-        {
-            AdaptiveColumnSet columns => columns.Columns.SelectMany(c => Assert.IsType<AdaptiveFactSet>(Assert.Single(c.Items)).Facts).ToList(),
-            var single => Assert.IsType<AdaptiveFactSet>(single).Facts,
-        };
-        return (header, [.. headerText.Cast<AdaptiveTextBlock>()], facts, buttons);
+        return (header, [.. headerText.Cast<AdaptiveTextBlock>()], FactRows.Read(card.Body[1]), buttons);
     }
 
     private static AdaptiveOpenUrlAction RowButton(AdaptiveElement row)

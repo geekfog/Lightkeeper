@@ -17,6 +17,9 @@ public sealed class ActivePullRequestListCardTests
 
     private static readonly IReadOnlyDictionary<int, DateTimeOffset> NoAnnouncements = new Dictionary<int, DateTimeOffset>();
 
+    private const string Person = CardSymbols.Person, Ready = ActivePullRequestListCard.ReadyMarker, Repository = ActivePullRequestListCard.RepositoryMarker;
+    private const string Approved = ActivePullRequestListCard.ApprovedMarker, Pending = ActivePullRequestListCard.PendingMarker;
+
     [Theory]
     [InlineData("2026-04-24", "6M, 30d", 151)]
     [InlineData("2026-10-23", "1M", 21)]
@@ -51,26 +54,28 @@ public sealed class ActivePullRequestListCardTests
             NoAnnouncements,
             Now));
 
-        Assert.Equal("👀 2 active pull requests", Text(((AdaptiveContainer)card.Body[0]).Items[0]));
+        Assert.Equal($"{CardStyle.Review.Emoji} 2 active pull requests", Text(((AdaptiveContainer)card.Body[0]).Items[0]));
         Assert.Equal("2 active pull requests: Ready for review: !2 Announced", card.FallbackText);
 
         // The announced pull request is first and shows Now; no comments or required reviewers leave those lines out rather than leaving them blank.
+        // Only blocks after the first have a separator above them, since the header already sets the first apart.
+        Assert.Equal([null, true], card.Body.Skip(1).Select(block => Assert.IsType<AdaptiveContainer>(block).Separator));
         var (announced, _) = Block(card.Body[1]);
         Assert.StartsWith(ActivePullRequestListCard.AnnouncedMarker + " **!2**", Text(announced[0]), StringComparison.Ordinal);
         Assert.Equal(2, announced.Count);
-        Assert.Equal("🧑 Jamal Hartnett 📅 Now 🌿 Fabrikam · feature → main", RichText(announced[1]));
+        Assert.Equal($"{Person} Jamal Hartnett {Ready} Now {Repository} Fabrikam · feature → main", RichText(announced[1]));
 
         var (details, review) = Block(card.Body[2]);
         Assert.Equal(ActivePullRequestListCard.CompletionMarker + " **!1** [Fix (login)](https://dev.azure.com/fabrikam/Fabrikam/_git/Fabrikam/pullrequest/1)", Text(details[0]));
-        Assert.Equal($"🧑 Jamal Hartnett 📅 {CardStyle.LocalDate(created)} (19d) 🌿 Fabrikam · feature → main", RichText(details[1]));
+        Assert.Equal($"{Person} Jamal Hartnett {Ready} {CardStyle.LocalDate(created)} (19d) {Repository} Fabrikam · feature → main", RichText(details[1]));
         string date = CardStyle.Review.TextColor, overdue = CardStyle.Failure.TextColor, repository = CardStyle.Success.TextColor;
         Assert.Equal(
-            [("🧑 Jamal Hartnett", CardStyle.PersonColor), (" ", Subtle), ($"📅 {CardStyle.LocalDate(created)}", date), (" (", Subtle), ("19d", overdue), (") ", Subtle),
-             ("🌿 Fabrikam", repository), (" · ", Subtle), ("feature", repository), (" → ", Subtle), ("main", repository)],
+            [($"{Person} Jamal Hartnett", CardStyle.PersonColor), (" ", Subtle), ($"{Ready} {CardStyle.LocalDate(created)}", date), (" (", Subtle), ("19d", overdue), (") ", Subtle),
+             ($"{Repository} Fabrikam", repository), (" · ", Subtle), ("feature", repository), (" → ", Subtle), ("main", repository)],
             Colors(details[1]));
         Assert.Equal(ActivePullRequestListCard.ResolvedCommentsMarker + " 1/1" + ActivePullRequestListCard.CommentsSuffix, RichText(details[2]));
         Assert.Equal(
-            [(ActivePullRequestListCard.RequiredReviewersPrefix, Subtle), ("✅ Code Reviewers", null), (" (", Subtle), ("Ana Diaz", null), (")", Subtle)],
+            [(ActivePullRequestListCard.RequiredReviewersPrefix, Subtle), ($"{Approved} Code Reviewers", null), (" (", Subtle), ("Ana Diaz", null), (")", Subtle)],
             Colors(details[3]));
         Assert.Equal((ActivePullRequestListCard.ReviewButtonName, "https://dev.azure.com/fabrikam/Fabrikam/_git/Fabrikam/pullrequest/1"), (review.Title, review.Url));
         Assert.Empty(card.Actions);
@@ -78,7 +83,7 @@ public sealed class ActivePullRequestListCardTests
 
     [Theory]
     [InlineData(false, true, true, 5, ActivePullRequestListCard.CompletionMarker)]
-    [InlineData(true, true, true, null, ActivePullRequestListCard.CompletionMarker)]
+    [InlineData(true, true, true, null, null)]
     [InlineData(false, true, false, 5, ActivePullRequestListCard.OverdueMarker)]
     [InlineData(false, false, false, 5, ActivePullRequestListCard.OverdueMarker)]
     [InlineData(false, true, false, 1, ActivePullRequestListCard.NeedsApprovalMarker)]
@@ -95,13 +100,13 @@ public sealed class ActivePullRequestListCardTests
     }
 
     [Fact]
-    public void Title_line_puts_the_star_before_the_status_marker()
+    public void Title_line_shows_only_the_star_for_the_announced_pull_request_even_when_approved()
     {
         var approved = new AzDoReviewer("Ana Diaz", false, true, []);
         var card = Single(Subject, [FakeAzDoClient.PullRequest(2, "Announced", false, approved)], NoAnnouncements);
 
         var (announced, _) = Block(card.Body[1]);
-        Assert.StartsWith($"{ActivePullRequestListCard.AnnouncedMarker} {ActivePullRequestListCard.CompletionMarker} **!2**", Text(announced[0]), StringComparison.Ordinal);
+        Assert.StartsWith(ActivePullRequestListCard.AnnouncedMarker + " **!2**", Text(announced[0]), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -125,8 +130,8 @@ public sealed class ActivePullRequestListCardTests
             [FakeAzDoClient.PullRequest(1, "Earlier") with { Created = earlier }, FakeAzDoClient.PullRequest(2, "Announced") with { Created = Now.AddDays(-30) }],
             NoAnnouncements);
 
-        Assert.Equal($"🧑 Jamal Hartnett 📅 {ActivePullRequestListCard.Now} 🌿 Fabrikam · feature → main", FactsText(card.Body[1]));
-        Assert.Equal($"🧑 Jamal Hartnett 📅 {CardStyle.LocalDate(earlier)} 🌿 Fabrikam · feature → main", FactsText(card.Body[2]));
+        Assert.Equal($"{Person} Jamal Hartnett {Ready} {ActivePullRequestListCard.Now} {Repository} Fabrikam · feature → main", FactsText(card.Body[1]));
+        Assert.Equal($"{Person} Jamal Hartnett {Ready} {CardStyle.LocalDate(earlier)} {Repository} Fabrikam · feature → main", FactsText(card.Body[2]));
     }
 
     [Fact]
@@ -176,7 +181,7 @@ public sealed class ActivePullRequestListCardTests
         var card = Single(Subject with { Facts = Subject.Facts with { Reference = "!9" } }, reviewable, announcedAt);
 
         Assert.Equal([1, 2], reviewable.Select(pr => pr.Id));
-        Assert.Equal($"🧑 Jamal Hartnett 📅 {CardStyle.LocalDate(published)} (1d) 🌿 Fabrikam · feature → main", FactsText(card.Body[1]));
+        Assert.Equal($"{Person} Jamal Hartnett {Ready} {CardStyle.LocalDate(published)} (1d) {Repository} Fabrikam · feature → main", FactsText(card.Body[1]));
     }
 
     [Fact]
@@ -255,12 +260,16 @@ public sealed class ActivePullRequestListCardTests
     }
 
     [Theory]
-    [InlineData(@"[Fabrikam]\Code Reviewers", true, true, "Ana Diaz", "✅ Code Reviewers (Ana Diaz)")]
-    [InlineData(@"[Fabrikam]\Code Reviewers", true, false, null, "Code Reviewers")]
-    [InlineData("Jamal Hartnett", false, true, null, "✅ Jamal Hartnett")]
-    [InlineData("Jamal Hartnett", false, false, null, "Jamal Hartnett")]
-    public void Required_reviewers_are_checked_when_approved_with_who_approved_for_a_group(string name, bool isGroup, bool approved, string? by, string expected) =>
+    [InlineData(@"[Fabrikam]\Code Reviewers", true, true, "Ana Diaz", $"{Approved} Code Reviewers (Ana Diaz)")]
+    [InlineData(@"[Fabrikam]\Code Reviewers", true, false, null, $"{Pending} Code Reviewers")]
+    [InlineData("Jamal Hartnett", false, true, null, $"{Approved} Jamal Hartnett")]
+    [InlineData("Jamal Hartnett", false, false, null, $"{Pending} Jamal Hartnett")]
+    public void Required_reviewers_are_checked_when_approved_with_who_approved_for_a_group_and_pending_otherwise(string name, bool isGroup, bool approved, string? by, string expected) =>
         Assert.Equal(expected, string.Concat(ActivePullRequestListCard.Reviewer(new AzDoReviewer(name, isGroup, approved, by is null ? [] : [by])).Select(r => r.Text)));
+
+    [Fact]
+    public void Pending_reviewer_is_subtle_like_the_required_label() =>
+        Assert.True(Assert.Single(ActivePullRequestListCard.Reviewer(new AzDoReviewer("Jamal Hartnett", false, false, []))).IsSubtle);
 
     private static string Text(AdaptiveElement element) => Assert.IsType<AdaptiveTextBlock>(element).Text;
 
@@ -295,7 +304,6 @@ public sealed class ActivePullRequestListCardTests
     {
         var block = Assert.IsType<AdaptiveContainer>(element);
         Assert.Null(block.Style);
-        Assert.True(block.Separator);
         Assert.Equal(2, block.Items.Count);
         var columns = Assert.IsType<AdaptiveColumnSet>(block.Items[1]).Columns;
         return ([block.Items[0], .. columns[0].Items], Assert.Single(Assert.IsType<AdaptiveActionSet>(Assert.Single(columns[1].Items)).Actions));

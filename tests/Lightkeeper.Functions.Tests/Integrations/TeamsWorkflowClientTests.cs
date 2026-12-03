@@ -12,7 +12,7 @@ public sealed class TeamsWorkflowClientTests
 {
     private static readonly Uri WebhookUrl = new("https://workflow.example.test/invoke?sig=secret");
 
-    private static readonly AdaptiveCard Card = CardStyle.Card(CardStyle.Success, "title", "subtitle", [("Name", "Value")], [("Open", "https://example.test/")]);
+    private static readonly AdaptiveCard Card = CardStyle.Card(CardStyle.Success, "title", "subtitle", [(new CardFact("*", "Name"), "Value")], [("Open", "https://example.test/")]);
 
     [Fact]
     public async Task Accepted_response_posts_adaptive_card_message_with_correlation_header()
@@ -37,8 +37,8 @@ public sealed class TeamsWorkflowClientTests
         Assert.Equal("Container", (string?)card["body"]![0]!["type"]);
         Assert.Equal(CardStyle.Success.ContainerStyle, (string?)card["body"]![0]!["style"]);
         Assert.Equal("✅ title", (string?)card["body"]![0]!["items"]![0]!["text"]);
-        Assert.Equal("FactSet", (string?)card["body"]![1]!["type"]);
-        Assert.Equal("Value", (string?)card["body"]![1]!["facts"]![0]!["value"]);
+        Assert.Equal("Container", (string?)card["body"]![1]!["type"]);
+        Assert.Equal("Value", (string?)card["body"]![1]!["items"]![0]!["columns"]![2]!["items"]![0]!["text"]);
         Assert.Equal("Action.OpenUrl", (string?)card["actions"]![0]!["type"]);
         Assert.Equal("https://example.test/", (string?)card["actions"]![0]!["url"]);
     }
